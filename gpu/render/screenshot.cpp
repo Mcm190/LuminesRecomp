@@ -1,0 +1,150 @@
+// SPDX-FileCopyrightText: Copyright 2026 LuminesRecomp contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "render/screenshot.h"
+
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <SDL3/SDL_surface.h>
+#include <vk_mem_alloc.h>
+
+#include "render/scheduler.h"
+#include "shim/bb_env.h"
+
+namespace BbScreenshot {
+namespace {
+std::atomic<bool> requested{false};
+
+std::string TriggeredPath() {
+    static const char* trigger = bb_env("BB_SHOT_TRIGGER");
+    if (!trigger) return {};
+    FILE* f = std::fopen(trigger, "r");
+    if (!f) return {};
+    char line[1024] = "";
+    const bool read = std::fgets(line, sizeof(line), f) != nullptr;
+    std::fclose(f);
+    line[std::strcspn(line, "\r\n")] = 0;
+    if (!read || !line[0]) return {}; // still being written
+    std::remove(trigger);
+    return line;
+}
+
+std::string NewPath() {
+    const char* user = std::getenv("BB_GPU_USER_DIR");
+    const std::filesystem::path dir = std::filesystem::path{user && *user ? user : "user"} / "screenshots";
+    std::error_code error;
+    std::filesystem::create_directories(dir, error);
+    const std::time_t now = std::time(nullptr);
+    char name[64];
+    std::strftime(name, sizeof(name), "lumines-%Y%m%d-%H%M%S", std::localtime(&now));
+    std::filesystem::path path = dir / (std::string{name} + ".png");
+    for (int n = 2; std::filesystem::exists(path, error); ++n) {
+        path = dir / (std::string{name} + "-" + std::to_string(n) + ".png");
+    }
+    return path.string();
+}
+
+/// Tightly packed 8-bit RGB.
+std::vector<unsigned char> ToRgb(const unsigned char* pixels, u32 count, vk::Format format) {
+    std::vector<unsigned char> rgb(std::size_t(count) * 3);
+    const bool bgra = format == vk::Format::eB8G8R8A8Unorm || format == vk::Format::eB8G8R8A8Srgb;
+    const bool ten_rgb = format == vk::Format::eA2B10G10R10UnormPack32;
+    const bool ten_bgr = format == vk::Format::eA2R10G10B10UnormPack32;
+    for (u32 i = 0; i < count; ++i) {
+        const unsigned char* in = pixels + std::size_t(i) * 4;
+        unsigned char* out = &rgb[std::size_t(i) * 3];
+        if (ten_rgb || ten_bgr) {
+            u32 v;
+            std::memcpy(&v, in, 4);
+            const unsigned char low = (v >> 2) & 0xff, mid = (v >> 12) & 0xff, high = (v >> 22) & 0xff;
+            out[0] = ten_rgb ? low : high;
+            out[1] = mid;
+            out[2] = ten_rgb ? high : low;
+        } else {
+            out[0] = in[bgra ? 2 : 0];
+            out[1] = in[1];
+            out[2] = in[bgra ? 0 : 2];
+        }
+    }
+    return rgb;
+}
+} // namespace
+
+void Request() {
+    requested = true;
+}
+
+void RecordIfDue(const Vulkan::Instance& instance, Vulkan::Scheduler& scheduler,
+                 vk::CommandBuffer cmdbuf, vk::Image image, vk::Extent2D extent, vk::Format format) {
+    std::string path = TriggeredPath();
+    if (path.empty()) {
+        if (!requested.exchange(false)) return;
+        path = NewPath();
+    }
+    const VkBufferCreateInfo buffer_info{
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = VkDeviceSize(extent.width) * extent.height * 4,
+        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+    };
+    const VmaAllocationCreateInfo allocation_info{
+        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        .usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+    };
+    VkBuffer buffer{};
+    VmaAllocation allocation{};
+    VmaAllocationInfo info{};
+    if (vmaCreateBuffer(instance.GetAllocator(), &buffer_info, &allocation_info, &buffer, &allocation,
+                        &info) != VK_SUCCESS) {
+        std::printf("Screenshot: no memory for it\n");
+        return;
+    }
+    const auto barrier = [&](vk::ImageLayout from, vk::ImageLayout to, vk::AccessFlags2 before,
+                             vk::AccessFlags2 after) {
+        const vk::ImageMemoryBarrier2 b{
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = before,
+            .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .dstAccessMask = after,
+            .oldLayout = from,
+            .newLayout = to,
+            .image = image,
+            .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+        };
+        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b});
+    };
+    barrier(vk::ImageLayout::ePresentSrcKHR, vk::ImageLayout::eTransferSrcOptimal,
+            vk::AccessFlagBits2::eMemoryWrite, vk::AccessFlagBits2::eTransferRead);
+    const vk::BufferImageCopy region{
+        .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+        .imageExtent = {extent.width, extent.height, 1},
+    };
+    cmdbuf.copyImageToBuffer(image, vk::ImageLayout::eTransferSrcOptimal, buffer, region);
+    barrier(vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::ePresentSrcKHR,
+            vk::AccessFlagBits2::eTransferRead, vk::AccessFlagBits2::eNone);
+    scheduler.DeferPriorityOperation([allocator = instance.GetAllocator(), buffer, allocation,
+                                      pixels = info.pMappedData, extent, format, path] {
+        vmaInvalidateAllocation(allocator, allocation, 0, VK_WHOLE_SIZE);
+        auto rgb = ToRgb(static_cast<const unsigned char*>(pixels), extent.width * extent.height, format);
+        vmaDestroyBuffer(allocator, buffer, allocation);
+        std::thread([rgb = std::move(rgb), extent, path]() mutable {
+            SDL_Surface* surface = SDL_CreateSurfaceFrom(int(extent.width), int(extent.height),
+                                                         SDL_PIXELFORMAT_RGB24, rgb.data(),
+                                                         int(extent.width) * 3);
+            // Whole or not at all: written beside it first.
+            const std::string part = path + ".part";
+            const bool saved = surface && SDL_SavePNG(surface, part.c_str());
+            SDL_DestroySurface(surface);
+            std::error_code error;
+            if (saved) std::filesystem::rename(part, path, error);
+            std::printf("Screenshot: %s%s\n", path.c_str(), saved && !error ? "" : " could not be written");
+        }).detach();
+    });
+}
+} // namespace BbScreenshot

@@ -1,0 +1,27 @@
+# Built files
+/out/
+/dist/
+/build/
+__pycache__/
+*.orig
+/*.spv
+perf.data
+# The game, what is made from it, saves and settings: never in the repository
+/local/
+/data/
+*.bin
+*.prx
+*.elf
+*.sfo
+*.psarc
+lumines.ini
+# Pictures only in docs/images and packaging
+*.png
+*.jpg
+!/docs/images/*.png
+!/docs/images/*.jpg
+!/packaging/*.png
+*.mp4
+*.dll
+*.exe
+*.zip

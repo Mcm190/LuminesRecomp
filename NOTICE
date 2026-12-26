@@ -1,0 +1,23 @@
+LuminesRecomp: a native PC port of Lumines Remastered (CUSA11624, 1.05)
+https://github.com/Mcm190/LuminesRecomp
+
+Copyright 2026 LuminesRecomp contributors. Licensed under the GNU General Public License, version 2
+or (at your option) any later version: see LICENSE. No game code or data is part of this project.
+
+This project is based on bbport, the native PC port of Bloodborne:
+https://github.com/deadinside28/bloodborne_pc
+Copyright 2026 bbport contributors, GPL-2.0-or-later. The runtime (src/) and the GPU layer (gpu/)
+are bbport's, changed for a Unity game; files carry their own copyright lines. The start window,
+the converter in C++ (after bbport's Python scripts), the PC options, the Unity services and the
+packaging are this project's.
+
+Code bbport is built on, with its own notices kept in its files:
+
+- shadPS4 (https://github.com/shadps4-emu/shadPS4, GPL-2.0-or-later, Copyright shadPS4 Emulator
+  Project): the GPU layer and the shader translator started from its video core and shader
+  recompiler and were rewritten part by part (gpu/VENDOR.txt).
+- The DLSS bridge's header (gpu/dlss_bridge, MIT), adapted from IFreemz's shadPS4-Bloodborne-DLSS-FSR
+  (https://github.com/IFreemz/shadPS4-Bloodborne-DLSS-FSR).
+- AMD FidelityFX shaders and headers (MIT) in gpu/upscale/shaders/ffx and gpu/third_party, with AMD's notices.
+- The libraries in gpu/third_party (sirit, imgui, half, httplib, fsr-vulkan and others), each under
+  its own license in its folder.

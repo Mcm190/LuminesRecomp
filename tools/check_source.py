@@ -13,7 +13,7 @@ import sys
 from pathlib import PurePosixPath
 
 ROOTS = {"docs", "gpu", "packaging", "src", "tests", "third_party", "tools", ".github"}
-TOP = {"README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "VERSION", ".gitignore", ".gitmodules", ".recomp.json",
+TOP = {"README.md", "CREDITS.md", "CHANGELOG.md", "LICENSE", "NOTICE", "VERSION", ".gitignore", ".gitmodules", ".recomp.json",
        "recomplauncher.json", "build.sh"}  # fmt: skip
 TEXT = {".c", ".cpp", ".h", ".hpp", ".inc", ".py", ".sh", ".ps1", ".txt", ".md", ".tsv", ".toml", ".json", ".yml", ".po",
         ".pot", ".rc", ".manifest", ".svg", ".patch", ".comp", ".frag", ".vert", ".glsl", ".hlsl", ".cmake", ".tesc",

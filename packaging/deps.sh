@@ -25,6 +25,11 @@ fetch() {
     echo "$2  $file" | sha256sum -c --quiet
     mkdir -p "$work/$1"
     tar xf "$file" -C "$work/$1" --strip-components=1
+    # Its license, for the downloads.
+    local text
+    for text in "$work/$1"/{LICENSE,COPYING,COPYRIGHT,LICENCE}*; do
+        if [[ -f $text ]]; then mkdir -p "$prefix/licenses/$1"; cp "$text" "$prefix/licenses/$1/"; fi
+    done
 }
 # build NAME[/FOLDER] [cmake options]: configured, built and installed into the prefix
 build() {

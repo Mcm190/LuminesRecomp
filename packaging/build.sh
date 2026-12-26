@@ -11,6 +11,16 @@ cd -- "$(dirname -- "$0")/.."
 version=$(head -1 VERSION)
 mkdir -p dist out
 packaging/sources.sh
+# licenses TARGET: the texts of everything linked into the download, in one file
+licenses() {
+    local file=dist/THIRD-PARTY-LICENSES.txt text
+    { cat NOTICE; echo; echo "The libraries in the downloads, with their licenses (sources: packaging/deps.sh):"
+      for text in out/deps/"$1"/licenses/*/* gpu/third_party/*/LICENSE* gpu/third_party/fonts/LICENSE* third_party/*/LICENSE*; do
+          [[ -f $text ]] || continue
+          printf '\n\n======== %s ========\n\n' "$(sed 's#^out/deps/[a-z]*/licenses/##; s#^gpu/third_party/##; s#^third_party/##' <<< "$text")"
+          cat "$text"
+      done; } > "$file"
+}
 case ${1:-} in
 windows)
     packaging/deps.sh windows
@@ -23,6 +33,7 @@ windows)
     ninja -C out/windows lumines
     file=dist/LuminesRecomp-$version-windows.exe
     llvm-strip -o "$file" out/windows/LuminesRecomp.exe
+    licenses windows
     # Nothing but Windows' own libraries may be missing from it.
     missing=$(llvm-objdump -p "$file" | sed -n 's/^ *DLL Name: //p' | grep -iE '^lib|zlib|avcodec|SDL|fmt' || true)
     [[ -z $missing ]] || { echo "The program needs $missing" >&2; exit 1; }
@@ -57,7 +68,8 @@ linux)
     ln -s usr/bin/LuminesRecomp $app/AppRun
     cp packaging/icon/icon.png $app/luminesrecomp.png
     ln -s luminesrecomp.png $app/.DirIcon
-    cp LICENSE NOTICE $app/usr/share/doc/luminesrecomp/
+    licenses linux
+    cp LICENSE NOTICE dist/THIRD-PARTY-LICENSES.txt $app/usr/share/doc/luminesrecomp/
     cat > $app/luminesrecomp.desktop <<'D'
 [Desktop Entry]
 Type=Application
@@ -79,6 +91,7 @@ D
     rm -f out/linux/app.squashfs
     mksquashfs $app out/linux/app.squashfs -root-owned -noappend -comp gzip -no-progress > /dev/null
     file=dist/LuminesRecomp-$version-x86_64.AppImage
+    rm -f "$file" # (it may be running)
     cat $runtime out/linux/app.squashfs > "$file"
     chmod 755 "$file"
     ;;

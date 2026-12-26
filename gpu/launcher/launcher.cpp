@@ -302,7 +302,9 @@ extern "C" int lm_launcher(int argc, char** argv) {
     const bool windowless = args.prepare || !args.window;
     if (windowless && found != Converter::Found::Yes) {
         if (message.empty()) message = "Say where the game is: --game=FOLDER.";
-        std::fprintf(stderr, "%s\n", message.c_str());
+        // As RecompLauncher reads it, to ask for that folder again.
+        if (args.prepare) std::printf("wrong-input game %s\n", message.c_str());
+        else std::fprintf(stderr, "%s\n", message.c_str());
         return found == Converter::Found::OtherGame ? OtherGame : NoGame;
     }
     if (windowless && !Converter::Ready(converted)) {
@@ -311,7 +313,8 @@ extern "C" int lm_launcher(int argc, char** argv) {
             game, converted,
             [&](float done) {
                 if (const int percent = int(done * 100.0f); percent != shown) {
-                    std::printf("Converting the game: %d%%\n", shown = percent);
+                    shown = percent;
+                    std::printf("progress %.2f Converting the game\n", done); // as RecompLauncher reads it
                     std::fflush(stdout);
                 }
             },

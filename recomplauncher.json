@@ -6,35 +6,74 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Lumines Remastered folder (PS4, CUSA11624)",
-      "help": "The extracted game with update 1.05: the folder that holds eboot.bin and sce_sys.",
+      "label": "Your Lumines Remastered folder (PS4, CUSA11624, version 1.05)",
+      "help": "The USA release with update 1.05 in it, extracted: the folder that holds eboot.bin and sce_sys. Other regions and versions don't work.",
       "formats": [
-        { "type": "folder" }
+        {
+          "type": "folder"
+        }
       ]
     }
   ],
   "start": {
-    "program": ["LuminesRecomp.exe", "AppRun"],
-    "args": ["--no-launcher", "--data", "{data}", "--game={input:game}"]
+    "program": [
+      "LuminesRecomp.exe",
+      "AppRun"
+    ],
+    "args": [
+      "--no-launcher",
+      "--data",
+      "{data}",
+      "--game={input:game}"
+    ],
+    "opens": "game"
   },
   "prepare": {
-    "program": ["LuminesRecomp.exe", "AppRun"],
-    "args": ["--prepare", "--data", "{data}", "--game={input:game}"],
+    "program": [
+      "LuminesRecomp.exe",
+      "AppRun"
+    ],
+    "args": [
+      "--prepare",
+      "--data",
+      "{data}",
+      "--game={input:game}"
+    ],
     "label": "Convert the game from your copy",
-    "done": ["{data}/game/converted.txt"]
+    "done": [
+      "{data}/game/converted.txt"
+    ]
   },
   "config": [
     {
       "id": "main",
       "format": "ini",
-      "file": [{ "path": "{data}/lumines.ini" }]
+      "file": [
+        {
+          "path": "{data}/lumines.ini"
+        }
+      ]
     }
   ],
-  "saves": ["{data}/savedata"],
+  "saves": [
+    "{data}/savedata"
+  ],
   "folders": {
-    "game": [{ "path": "{data}/game" }],
-    "saves": [{ "path": "{data}" }],
-    "logs": [{ "path": "{data}/logs" }]
+    "game": [
+      {
+        "path": "{data}/game"
+      }
+    ],
+    "saves": [
+      {
+        "path": "{data}"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ]
   },
   "exit_codes": {
     "2": "There is no game in that folder. Choose the one that holds eboot.bin and sce_sys.",
@@ -48,61 +87,154 @@
       "id": "window",
       "label": "Window mode",
       "choices": [
-        { "label": "Windowed", "set": { "fullscreen": "off" } },
-        { "label": "Fullscreen", "set": { "fullscreen": "on" } }
+        {
+          "label": "Windowed",
+          "set": {
+            "fullscreen": "off"
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "fullscreen": "on"
+          }
+        }
       ],
-      "defaults": { "fullscreen": "off" }
+      "defaults": {
+        "fullscreen": "off"
+      }
     },
     {
       "id": "resolution",
       "label": "Resolution",
       "help": "How finely the game is drawn. Match window follows the size of the window or screen.",
       "choices": [
-        { "label": "Match window", "set": { "resolution": "window" } },
-        { "label": "720p", "set": { "resolution": "720p" } },
-        { "label": "900p", "set": { "resolution": "900p" } },
-        { "label": "1080p", "set": { "resolution": "1080p" } },
-        { "label": "1440p", "set": { "resolution": "1440p" } },
-        { "label": "2160p (4K)", "set": { "resolution": "4k" } }
+        {
+          "label": "Match window",
+          "set": {
+            "resolution": "window"
+          }
+        },
+        {
+          "label": "720p",
+          "set": {
+            "resolution": "720p"
+          }
+        },
+        {
+          "label": "900p",
+          "set": {
+            "resolution": "900p"
+          }
+        },
+        {
+          "label": "1080p",
+          "set": {
+            "resolution": "1080p"
+          }
+        },
+        {
+          "label": "1440p",
+          "set": {
+            "resolution": "1440p"
+          }
+        },
+        {
+          "label": "2160p (4K)",
+          "set": {
+            "resolution": "4k"
+          }
+        }
       ],
-      "defaults": { "resolution": "window" }
+      "defaults": {
+        "resolution": "window"
+      }
     },
     {
       "id": "vsync",
       "label": "VSync",
       "choices": [
-        { "label": "Fast (no tearing, less delay)", "set": { "vsync": "fast" } },
-        { "label": "On", "set": { "vsync": "on" } },
-        { "label": "Off", "set": { "vsync": "off" } }
+        {
+          "label": "Fast (no tearing, less delay)",
+          "set": {
+            "vsync": "fast"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "vsync": "on"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "vsync": "off"
+          }
+        }
       ],
-      "defaults": { "vsync": "fast" }
+      "defaults": {
+        "vsync": "fast"
+      }
     },
     {
       "id": "sides",
       "label": "Beside the picture",
       "help": "The game is 16:9. This is what wider and taller screens show around it.",
       "choices": [
-        { "label": "Glow", "set": { "sides": "glow" } },
-        { "label": "Black", "set": { "sides": "black" } }
+        {
+          "label": "Glow",
+          "set": {
+            "sides": "glow"
+          }
+        },
+        {
+          "label": "Black",
+          "set": {
+            "sides": "black"
+          }
+        }
       ],
-      "defaults": { "sides": "glow" }
+      "defaults": {
+        "sides": "glow"
+      }
     },
     {
       "id": "volume",
       "label": "Volume",
       "group": "Sound",
-      "slider": { "key": "volume", "min": 0, "max": 100, "step": 5, "format": "%d" },
-      "defaults": { "volume": "100" }
+      "slider": {
+        "key": "volume",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%d"
+      },
+      "defaults": {
+        "volume": "100"
+      }
     },
     {
       "id": "rumble",
       "label": "Vibration",
       "group": "Controllers",
       "choices": [
-        { "label": "On", "set": { "rumble": "on" } },
-        { "label": "Off", "set": { "rumble": "off" } }
+        {
+          "label": "On",
+          "set": {
+            "rumble": "on"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "rumble": "off"
+          }
+        }
       ],
-      "defaults": { "rumble": "on" }
+      "defaults": {
+        "rumble": "on"
+      }
     },
     {
       "id": "player2",
@@ -110,13 +242,50 @@
       "help": "Who plays the right side in 2P Battle.",
       "group": "Controllers",
       "choices": [
-        { "label": "Second controller", "set": { "player2": "controller" } },
-        { "label": "Keyboard", "set": { "player2": "keyboard" } }
+        {
+          "label": "Second controller",
+          "set": {
+            "player2": "controller"
+          }
+        },
+        {
+          "label": "Keyboard",
+          "set": {
+            "player2": "keyboard"
+          }
+        }
       ],
-      "defaults": { "player2": "controller" }
+      "defaults": {
+        "player2": "controller"
+      }
     }
   ],
   "actions": [
-    { "id": "saves", "label": "Saves and settings", "help": "Your saves, trophies and lumines.ini.", "open": "saves" }
-  ]
+    {
+      "id": "saves",
+      "label": "Saves and settings",
+      "help": "Your saves, trophies and lumines.ini.",
+      "open": "saves"
+    }
+  ],
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    },
+    "linux": {
+      "glibc": "2.28",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    },
+    "minimum": {
+      "cpu": "64-bit Intel or AMD processor with AVX",
+      "gpu": "A graphics card with a Vulkan 1.3 driver",
+      "storage": "2 GB, with your copy of the game"
+    },
+    "notes": "The Windows build is tested under Proton, not on a Windows PC yet. On Linux use the AppImage."
+  }
 }

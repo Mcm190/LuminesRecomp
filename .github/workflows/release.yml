@@ -1,13 +1,13 @@
 name: Release
-run-name: ${{ inputs.publish && 'Release' || 'Build' }} LuminesRecomp from ${{ github.ref_name }}
+run-name: ${{ inputs.tested_run && format('Release run {0}', inputs.tested_run) || format('Build {0}', github.ref_name) }}
 
 on:
   workflow_dispatch:
     inputs:
-      publish:
-        description: Publish both files as a release and create the version tag from main
-        type: boolean
-        default: false
+      tested_run:
+        description: Empty builds both downloads. The number of such a run, once tested, releases its files as they are
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -23,10 +23,12 @@ jobs:
           persist-credentials: false
       - name: Check version, release notes and sources
         id: version
+        env:
+          TESTED_RUN: ${{ inputs.tested_run }}
         run: |
           version=$(< VERSION)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [[ "${{ inputs.publish }}" == true ]]; then test "$GITHUB_REF" = refs/heads/main; fi
+          if [[ -n "$TESTED_RUN" ]]; then test "$GITHUB_REF" = refs/heads/main; fi
           grep -Fx "## $version" CHANGELOG.md
           grep -F "LuminesRecomp-$version-windows.exe" README.md
           grep -F "LuminesRecomp-$version-x86_64.AppImage" README.md
@@ -35,6 +37,7 @@ jobs:
 
   build:
     needs: check
+    if: ${{ !inputs.tested_run }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     strategy:
@@ -72,35 +75,46 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: download-${{ matrix.target }}
-          path: dist/LuminesRecomp-${{ needs.check.outputs.version }}-${{ matrix.suffix }}
+          path: |
+            dist/LuminesRecomp-${{ needs.check.outputs.version }}-${{ matrix.suffix }}
+            ${{ matrix.target == 'linux' && 'dist/THIRD-PARTY-LICENSES.txt' || '' }}
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
   publish:
-    needs: [check, build]
-    if: inputs.publish
+    needs: check
+    if: ${{ inputs.tested_run }}
     runs-on: ubuntu-26.04
     concurrency: release-${{ needs.check.outputs.version }}
     permissions:
       contents: write
+      actions: read
     env:
+      TESTED_RUN: ${{ inputs.tested_run }}
       VERSION: ${{ needs.check.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: download-*
-          merge-multiple: true
-          path: files
+      - name: Take the tested files
+        run: |
+          # A run of this workflow that built them from a commit of main.
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TESTED_RUN" \
+            --jq 'select(.path==".github/workflows/release.yml" and .conclusion=="success" and .head_branch=="main") | .head_sha')
+          test -n "$commit"
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          mkdir files
+          for target in linux windows; do
+            gh run download "$TESTED_RUN" --repo "$GITHUB_REPOSITORY" --name "download-$target" --dir files
+          done
       - name: Publish both files together
         run: |
           awk -v v="## $VERSION" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
           cd files
           files=("LuminesRecomp-$VERSION-windows.exe" "LuminesRecomp-$VERSION-x86_64.AppImage")
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Lumines Remastered Recompiled $VERSION" --notes-file ../notes.md "${files[@]}" SHA256SUMS.txt
+          test -s THIRD-PARTY-LICENSES.txt
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
+            --title "Lumines Remastered Recompiled $VERSION" --notes-file ../notes.md "${files[@]}" SHA256SUMS.txt THIRD-PARTY-LICENSES.txt

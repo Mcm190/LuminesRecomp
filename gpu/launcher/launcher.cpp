@@ -39,7 +39,7 @@ struct Arguments {
 
 std::string Text(const fs::path& path) {
 #ifdef _WIN32
-    const auto text = path.u8string();
+    const auto text = path.generic_u8string(); // with "/": the runtime splits paths there
     return {text.begin(), text.end()};
 #else
     return path.string();
@@ -177,6 +177,15 @@ int Play(const Converter::Game& game, const fs::path& data, const fs::path& conv
                                       std::pair{"BB_VBLANK_HZ", "60"}}) {
         if (!std::getenv(name)) SetEnvironment(name, value);
     }
+#ifdef _WIN32
+    // Wine on an AMD card: Linux' driver refuses work on memory shared with the game while part of
+    // it is write-protected (Windows' drivers hold the pages): no traps for writes to it.
+    if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) {
+        for (const char* name : {"BB_IMAGE_TRAPS", "BB_LAYER_WATCH", "BB_LAYER_WRITE_TRAPS"}) {
+            if (!std::getenv(name)) SetEnvironment(name, "0");
+        }
+    }
+#endif
     const std::vector<std::string> words{Text(Self()),        Text(converted / "boot-linked.bin"),
                                          "--content-profile", Text(converted / "content.bin"),
                                          "--app0",            Text(game.folder),

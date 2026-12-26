@@ -17,7 +17,9 @@
 #include <unistd.h>
 #include <sys/syscall.h>
 #include <sys/mman.h>
-#ifndef _WIN32
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <asm/prctl.h>
 #endif
 #define ERR(n) ((int32_t)(UINT32_C(0x80020000)|(n)))
@@ -49,6 +51,8 @@ typedef struct GuestThread {
     struct GuestThread *next;
     unsigned char *stack_memory; /* the low stack it runs on (Windows: switched to at its start) */
     size_t stack_bytes;
+    RuntimeCritical *critical; /* its own, for who stops it from outside (Windows) */
+    _Atomic uint32_t host_id;  /* Windows: its thread id, once it runs (its handle goes when it is detached) */
 } GuestThread;
 
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
@@ -86,8 +90,28 @@ static void attach(GuestThread *t) {
     tcb[2]=(uint64_t)(uintptr_t)t;           /* tcb_thread */
     t->tls_block=block; t->tcb=tcb;
     set_gs(tcb);
-    current=t;
+    current=t; t->critical=&runtime_critical;
+#ifdef _WIN32
+    t->host_id=GetCurrentThreadId();
+#endif
 }
+#ifdef _WIN32
+/* For runtime_exception.c: this helper thread is `handle`'s thread to the game until it is called
+ * with NULL; what it stopped at is in *critical. */
+void runtime_thread_impersonate(void *handle) {
+    GuestThread *t=handle;
+    current=t;
+    if (t) set_gs(t->tcb);
+}
+uint32_t runtime_thread_host_id(void *handle) { return ((GuestThread *)handle)->host_id; }
+RuntimeCritical *runtime_thread_critical(void *handle) { return ((GuestThread *)handle)->critical; }
+/* The low stack a guest thread runs on (the main thread's: probe.c); 0 for a host thread. */
+int runtime_thread_stack(void *handle,void **low,size_t *bytes) {
+    const GuestThread *t=handle;
+    if (t->stack_memory) { *low=t->stack_memory; *bytes=t->stack_bytes; return 1; }
+    return !strcmp(t->name,"main") && runtime_main_stack(low,bytes);
+}
+#endif
 /* A thread's record is its ScePthread handle, and the game packs handles into 40-bit fields: the
  * owner of Bloodborne's hybrid lock (guest 0x20368c0) is masked to 0xffffffffff and then compared
  * with the whole handle, so a handle above 40 bits never matches its own lock and the thread sleeps
@@ -201,8 +225,13 @@ static ABI int32_t attr_get(void *thread,ThreadAttr **out) {
     /* The stack it really has: Unity's garbage collector scans up to address + size. */
     void *low=t->stack_memory; size_t bytes=t->stack_bytes;
     if (!low && t==runtime_thread_current() && !runtime_main_stack(&low,&bytes)) {
+#ifdef _WIN32
+        ULONG_PTR from, to;
+        GetCurrentThreadStackLimits(&from,&to); low=(void *)from; bytes=to-from;
+#else
         pthread_attr_t host;
         if (!pthread_getattr_np(pthread_self(),&host)) { pthread_attr_getstack(&host,&low,&bytes); pthread_attr_destroy(&host); }
+#endif
     }
     if (low) { a->stack_low=low; a->stack=bytes; }
     return 0;

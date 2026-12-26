@@ -155,6 +155,14 @@ static inline void runtime_critical_leave(void) {
 #define runtime_shared_unlock(m) ((void)pthread_mutex_unlock(m),runtime_critical_leave())
 /* The host thread behind a guest thread handle that still runs: 1, or 0. */
 int runtime_thread_host(void *thread, void *host);
+#ifdef _WIN32
+void runtime_thread_impersonate(void *thread);
+RuntimeCritical *runtime_thread_critical(void *thread);
+uint32_t runtime_thread_host_id(void *thread);
+int runtime_thread_stack(void *thread, void **low, size_t *bytes);
+/* probe.c: whether an address is in the game's code and data. */
+int runtime_in_image(uint64_t address);
+#endif
 uintptr_t runtime_exception_resolve(const char *name);
 uintptr_t runtime_unity_resolve(const char *name);
 uintptr_t runtime_offline_resolve(const char *name);

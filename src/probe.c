@@ -218,7 +218,22 @@ static void patch_guest_tls(const Segment *segments, uint64_t ns) {
     printf("Runtime: %" PRIu64 " guest thread pointer loads read TEB TLS slot %d\n",patched,bb_guest_tls_slot());
 }
 #endif
+#ifdef _WIN32
+int runtime_in_image(uint64_t address) { return address-(uintptr_t)image<0x10000000; }
+#endif
+static void handle_host_fault(int sig, siginfo_t *info, void *context);
 static void fault(int sig, siginfo_t *info, void *context) {
+#ifdef _WIN32
+    /* A thread is not stopped inside the page fault handler (runtime_exception.c); on Linux the
+     * signal mask sees to that. */
+    runtime_critical_enter();
+    handle_host_fault(sig,info,context);
+    runtime_critical_leave();
+#else
+    handle_host_fault(sig,info,context);
+#endif
+}
+static void handle_host_fault(int sig, siginfo_t *info, void *context) {
     /* GPU page tracking (write-protected guest pages) is resolved first. */
     if (gpu_enabled && sig == SIGSEGV && bbgpu_handle_fault(context, info->si_addr)) return;
     /* A speculative guest memory read (runtime_memory.c) failed: resume its recovery point. */
@@ -229,6 +244,9 @@ static void fault(int sig, siginfo_t *info, void *context) {
         sigemptyset(&unblock);
         sigaddset(&unblock, sig);
         pthread_sigmask(SIG_UNBLOCK, &unblock, NULL);
+#ifdef _WIN32
+        runtime_critical_leave();
+#endif
         siglongjmp(*recover, 1);
     }
     /* The process is terminating: dladdr/snprintf are acceptable here. */
@@ -565,7 +583,9 @@ int main(int argc, char **argv) {
     page_size = (size_t)sysconf(_SC_PAGESIZE);
     struct sigaction sa = {0}; sa.sa_sigaction = fault; sa.sa_flags = SA_SIGINFO;
     sigemptyset(&sa.sa_mask);
+#ifndef _WIN32
     sigaddset(&sa.sa_mask,SIGRTMIN+6); /* runtime_exception.c: a thread is not stopped inside the page fault handler */
+#endif
     sigaction(SIGSEGV, &sa, NULL); sigaction(SIGILL, &sa, NULL); sigaction(SIGBUS, &sa, NULL);
     Dl_info self_info;
     if (dladdr((void *)main,&self_info)) exe_base=(uintptr_t)self_info.dli_fbase;
@@ -577,7 +597,7 @@ int main(int argc, char **argv) {
     alarm(timeout_seconds); /* 0 disables the watchdog */
 #endif
     FILE *f = fopen(argv[1], "rb");
-    if (!f) fail("cannot open boot file; run prepare.py first");
+    if (!f) fail("the converted game is missing; convert it again");
     char magic[8];
     if (fread(magic, 1, 8, f) != 8 || (memcmp(magic, "BBPROBE1", 8) && memcmp(magic, "BBPROBE2", 8) && memcmp(magic,"BBPROBE3",8) && memcmp(magic,"BBPROBE4",8) && memcmp(magic,"BBPROBE5",8))) fail("bad boot file signature");
     uint64_t size = read64(f), entry = read64(f), ns = read64(f), nr = read64(f);
@@ -769,7 +789,7 @@ int main(int argc, char **argv) {
         snprintf(list,sizeof(list),"%s",argv[1]);
         char *name=strrchr(list,'/');
         snprintf(name ? name+1 : list,sizeof(list)-(size_t)((name ? name+1 : list)-list),"modules.txt");
-        if (runtime_modules_configure(list,image)) fail("no module list next to the boot file; run link_modules.py");
+        if (runtime_modules_configure(list,image)) fail("the converted game is incomplete; convert it again");
         for (uint64_t m=0;m<module_count && m<2;++m) {
             printf("Starting linked module %" PRIu64 " at image offset 0x%" PRIx64 "; native bindings=%" PRIu64 "\n",m,modules[m].init,nb);
             typedef int (ABI *ModuleInit)(uint64_t,void *,void *);

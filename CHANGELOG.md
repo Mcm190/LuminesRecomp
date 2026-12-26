@@ -20,7 +20,7 @@
 
 ### Testing and limits
 
-- Tested on Linux with a Radeon RX 9070 XT: whole rounds of Challenge up to level 65 and Shuffle up to level 64, and the start of the other modes.
+- Tested on Linux with a Radeon RX 9070 XT: whole rounds of Challenge up to level 65 and Shuffle up to level 64, a VS CPU and a 2P Battle match, a Skin Edit round, and the start of the other modes.
 - The Windows version is tested under Proton with changes to my setup that stand in for a Windows graphics driver. It has not been on a real Windows PC yet.
 - In Proton as it is, the Windows version flickers and shows wrong textures. On Linux use the AppImage.
 - Not tested yet: NVIDIA and Intel cards, the Steam Deck, Endless, and most of the Puzzle and Mission stages.

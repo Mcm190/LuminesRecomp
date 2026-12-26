@@ -21,7 +21,7 @@ mkdir -p "$prefix" "$work" "$downloads"
 fetch() {
     local file=$downloads/$1-${3##*/}
     [[ -f $file ]] && echo "$2  $file" | sha256sum -c --quiet 2>/dev/null ||
-        curl -fL --retry 5 --retry-all-errors -sS -o "$file" "$3"
+        curl -fL --retry 5 -sS -o "$file" "$3"
     echo "$2  $file" | sha256sum -c --quiet
     mkdir -p "$work/$1"
     tar xf "$file" -C "$work/$1" --strip-components=1
@@ -83,7 +83,12 @@ build miniz -DBUILD_EXAMPLES=OFF -DBUILD_TESTS=OFF
 if [[ $target == linux ]]; then
     # The system of the container has an old one.
     fetch glslang 68b6beb0d4575fdac61b0530a46a427993543124f751fd08954048b4bf6ec04e https://github.com/KhronosGroup/glslang/archive/refs/tags/16.7.0.tar.gz
-    build glslang -DENABLE_OPT=OFF -DGLSLANG_TESTS=OFF
+    # Its optimizer (the commits known_good.json of this version names).
+    fetch spirv-tools a8dc95612d2d8f75b3b5a71030043f3bfb72e5038c446d6ca49a997b50482521 https://github.com/KhronosGroup/SPIRV-Tools/archive/bae21b0eccf2959ae63addd37723403a30eb1070.tar.gz
+    fetch spirv-headers 392a1bdee677e72186fa1bebca50231bc66a3c266ea3288a8aec5f2ff61e0074 https://github.com/KhronosGroup/SPIRV-Headers/archive/fb1379425b16e58dcbdda7be0f8604a7f5cdce78.tar.gz
+    mv "$work/spirv-headers" "$work/spirv-tools/external/spirv-headers"
+    mv "$work/spirv-tools" "$work/glslang/External/spirv-tools"
+    build glslang -DENABLE_OPT=ON -DGLSLANG_TESTS=OFF -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF
 else
     # Windows' own Vulkan loader comes with the graphics driver: only what the linker needs of it.
     fetch vulkan-loader 941eff558fc74f248745fb7df367640cf89a8457f216dae498a74ae14b6ba6f7 https://github.com/KhronosGroup/Vulkan-Loader/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz

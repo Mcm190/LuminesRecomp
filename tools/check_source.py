@@ -38,6 +38,8 @@ def problem(name: str, mode: str, data: bytes) -> str:
         return "outside the project's folders"
     if path.suffix == ".ttf" and path.parts[:3] == ("gpu", "third_party", "fonts"):
         return ""
+    if name == "packaging/icon/icon.ico":
+        return "" if data[:4] == b"\0\0\1\0" else "not an icon"
     if path.suffix in (".png", ".jpg"):
         good = data[:4] == b"\x89PNG" or data[:3] == b"\xff\xd8\xff"
         return "" if good and path.parts[0] in ("docs", "packaging") else "a picture outside docs/images"

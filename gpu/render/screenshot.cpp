@@ -18,10 +18,14 @@
 
 #include "render/scheduler.h"
 #include "shim/bb_env.h"
+#include <chrono>
+#include <mutex>
+#include <vector>
 
 namespace BbScreenshot {
 namespace {
 std::atomic<bool> requested{false};
+bool burst_frame = false, burst_last = false; // the picture being taken (the presenting thread's)
 
 /// The path in the trigger file; "burst:N:path" takes N frames in a row (path-000.png, ...): what
 /// moves wrongly between two frames is not to be seen in one.
@@ -29,9 +33,11 @@ std::string TriggeredPath() {
     static const char* trigger = bb_env("BB_SHOT_TRIGGER");
     static std::string burst_path;
     static int burst_left = 0, burst_index = 0;
+    burst_frame = burst_last = false;
     if (!trigger) return {};
     if (burst_left > 0) {
-        --burst_left;
+        burst_frame = true;
+        burst_last = --burst_left == 0;
         char number[16];
         std::snprintf(number, sizeof(number), "-%03d.png", burst_index++);
         return burst_path + number;
@@ -47,7 +53,7 @@ std::string TriggeredPath() {
     int count = 0, path_at = 0;
     if (std::sscanf(line, "burst:%d:%n", &count, &path_at) == 1 && path_at > 0) {
         burst_path = line + path_at;
-        burst_left = std::clamp(count, 1, 120);
+        burst_left = std::clamp(count, 1, 400);
         burst_index = 0;
         return {};
     }
@@ -92,6 +98,46 @@ std::vector<unsigned char> ToRgb(const unsigned char* pixels, u32 count, vk::For
         }
     }
     return rgb;
+}
+void Write(std::vector<unsigned char> rgb, vk::Extent2D extent, const std::string& path) {
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(int(extent.width), int(extent.height), SDL_PIXELFORMAT_RGB24,
+                                                 rgb.data(), int(extent.width) * 3);
+    // Whole or not at all: written beside it first.
+    const std::string part = path + ".part";
+    const bool saved = surface && SDL_SavePNG(surface, part.c_str());
+    SDL_DestroySurface(surface);
+    std::error_code error;
+    if (saved) std::filesystem::rename(part, path, error);
+    std::printf("Screenshot: %s%s\n", path.c_str(), saved && !error ? "" : " could not be written");
+}
+
+/// The frames of a burst stay in memory until the last one, so that the game goes on at its speed:
+/// what depends on timing does not show in a slow one.
+struct Kept {
+    std::vector<unsigned char> pixels;
+    vk::Extent2D extent;
+    vk::Format format;
+    std::string path;
+    std::chrono::steady_clock::time_point time;
+};
+std::mutex kept_mutex;
+std::vector<Kept> kept;
+
+void WriteKept() {
+    std::vector<Kept> frames;
+    {
+        std::scoped_lock lock{kept_mutex};
+        frames.swap(kept);
+    }
+    std::string gaps;
+    for (std::size_t i = 1; i < frames.size(); ++i) {
+        gaps += " " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(frames[i].time - frames[i - 1].time).count());
+    }
+    std::printf("Screenshot: a burst of %zu, milliseconds between them:%s\n", frames.size(), gaps.c_str());
+    for (Kept& f : frames) {
+        Write(ToRgb(f.pixels.data(), f.extent.width * f.extent.height, f.format), f.extent, f.path);
+        f.pixels = {};
+    }
 }
 } // namespace
 
@@ -147,22 +193,20 @@ void RecordIfDue(const Vulkan::Instance& instance, Vulkan::Scheduler& scheduler,
     barrier(vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::ePresentSrcKHR,
             vk::AccessFlagBits2::eTransferRead, vk::AccessFlagBits2::eNone);
     scheduler.DeferPriorityOperation([allocator = instance.GetAllocator(), buffer, allocation,
-                                      pixels = info.pMappedData, extent, format, path] {
+                                      pixels = info.pMappedData, extent, format, path, burst = burst_frame, last = burst_last] {
         vmaInvalidateAllocation(allocator, allocation, 0, VK_WHOLE_SIZE);
-        auto rgb = ToRgb(static_cast<const unsigned char*>(pixels), extent.width * extent.height, format);
+        const auto* data = static_cast<const unsigned char*>(pixels);
+        const std::size_t count = std::size_t(extent.width) * extent.height;
+        if (burst) {
+            std::scoped_lock lock{kept_mutex};
+            kept.push_back({{data, data + count * 4}, extent, format, path, std::chrono::steady_clock::now()});
+            if (last) std::thread(WriteKept).detach();
+        } else {
+            std::thread([rgb = ToRgb(data, u32(count), format), extent, path]() mutable {
+                Write(std::move(rgb), extent, path);
+            }).detach();
+        }
         vmaDestroyBuffer(allocator, buffer, allocation);
-        std::thread([rgb = std::move(rgb), extent, path]() mutable {
-            SDL_Surface* surface = SDL_CreateSurfaceFrom(int(extent.width), int(extent.height),
-                                                         SDL_PIXELFORMAT_RGB24, rgb.data(),
-                                                         int(extent.width) * 3);
-            // Whole or not at all: written beside it first.
-            const std::string part = path + ".part";
-            const bool saved = surface && SDL_SavePNG(surface, part.c_str());
-            SDL_DestroySurface(surface);
-            std::error_code error;
-            if (saved) std::filesystem::rename(part, path, error);
-            std::printf("Screenshot: %s%s\n", path.c_str(), saved && !error ? "" : " could not be written");
-        }).detach();
     });
 }
 } // namespace BbScreenshot

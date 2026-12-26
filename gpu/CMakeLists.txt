@@ -105,6 +105,13 @@ endif()
 find_program(GLSLANG_COMPILER NAMES glslang glslangValidator REQUIRED)
 
 set(SIRIT_USE_SYSTEM_SPIRV_HEADERS OFF CACHE BOOL "" FORCE)
+if (NOT WIN32)
+    include(CheckCXXSymbolExists)
+    check_cxx_symbol_exists(gettid unistd.h HAVE_GETTID)
+    if (NOT HAVE_GETTID)
+        add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/platform/linux/old_glibc.h>")
+    endif()
+endif()
 if (WIN32)
     # Every target, the third-party ones too: what glibc and MSVC have and MinGW does not.
     include_directories(BEFORE platform/win32/include)
@@ -317,7 +324,8 @@ if (WIN32)
     foreach(root ${CMAKE_FIND_ROOT_PATH})
         target_link_directories(lumines PRIVATE ${root}/lib)
     endforeach()
-    target_link_options(lumines PRIVATE -Wl,--disable-high-entropy-va
+    # A windowed program: no console opens with it (launcher.cpp writes to the one it is started from).
+    target_link_options(lumines PRIVATE -mwindows -Wl,--disable-high-entropy-va
         -Wl,--stack,16777216 -Wl,--error-limit=0)
 else()
     set_target_properties(lumines PROPERTIES POSITION_INDEPENDENT_CODE OFF RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/..
@@ -347,7 +355,7 @@ if (NOT WIN32)
     target_compile_definitions(content-test PRIVATE _GNU_SOURCE)
     lm_test(pad ../tests/test_pad.c)
     target_link_libraries(pad-test PRIVATE PkgConfig::SDL3 Threads::Threads m)
-    foreach(name runtime sema)
+    foreach(name runtime sema memory)
         lm_test(${name} ../tests/test_${name}.c ${LM_RUNTIME_SOURCES})
         target_link_libraries(${name}-test PRIVATE bbgpu lm_atrac9 Vulkan::Vulkan Threads::Threads m)
         set_target_properties(${name}-test PROPERTIES ENABLE_EXPORTS ON POSITION_INDEPENDENT_CODE OFF)

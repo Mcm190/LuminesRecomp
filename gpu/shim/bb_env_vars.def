@@ -199,6 +199,7 @@ BB_ENV(BB_IMAGE_RECYCLE_MB, TUNING, "=N (default 256, 0 off): memory of freed im
 BB_ENV(BB_IMAGE_RECYCLE_SECONDS, TUNING, "=N (default 90): recycled images older than this go")
 BB_ENV(BB_IMAGE_SPARES, TUNING, "=1 / 0: spare images made ahead on a thread (default on on Windows)")
 BB_ENV(BB_IMAGE_SPARES_MB, TUNING, "=N: memory for spare images")
+BB_ENV(BB_PRIVATE_BAR, TUNING, "=0: private regions the game gave back stay accessible (Wine on AMD cards)")
 BB_ENV(BB_IMAGE_TRAPS, TUNING, "=0: no write traps on image memory")
 BB_ENV(BB_IMPORT_GRANULE_MB, TUNING, "=N (2..64, default 32): lazy guest memory import granule")
 BB_ENV(BB_IMPORT_OVERLAP_MB, TUNING, "=N: overlap budget of lazy imports")

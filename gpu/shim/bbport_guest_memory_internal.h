@@ -29,7 +29,32 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #ifndef _WIN32
+#if __has_include(<linux/udmabuf.h>)
 #include <linux/udmabuf.h>
+#else // kernel headers before 4.20 (the AppImage's build)
+#include <linux/ioctl.h>
+#include <linux/types.h>
+struct udmabuf_create {
+    __u32 memfd;
+    __u32 flags;
+    __u64 offset;
+    __u64 size;
+};
+struct udmabuf_create_item {
+    __u32 memfd;
+    __u32 __pad;
+    __u64 offset;
+    __u64 size;
+};
+struct udmabuf_create_list {
+    __u32 flags;
+    __u32 count;
+    struct udmabuf_create_item list[];
+};
+#define UDMABUF_FLAGS_CLOEXEC 0x01
+#define UDMABUF_CREATE _IOW('u', 0x42, struct udmabuf_create)
+#define UDMABUF_CREATE_LIST _IOW('u', 0x43, struct udmabuf_create_list)
+#endif
 #include <sys/ioctl.h>
 #endif
 #include "vulkan/instance.h"

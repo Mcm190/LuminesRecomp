@@ -1,3 +1,5 @@
-// bbport Windows: the executable manifest (bb-probe.manifest).
+// The executable manifest (bb-probe.manifest) and the icon.
 #include <winuser.h>
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "bb-probe.manifest"
+
+1 ICON "../../../packaging/icon/icon.ico"

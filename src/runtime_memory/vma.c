@@ -88,7 +88,16 @@ static int overlaps(uintptr_t start, uintptr_t end, int ignore_reserved) {
 static uintptr_t find_free(uintptr_t hint, uint64_t size, uint64_t alignment) {
     uintptr_t at=align_up(hint<USER_MIN ? USER_MIN : hint, alignment);
     for (size_t i=vma_index(at); at+size<=USER_MAX; ++i) {
-        if (i==vma_count || vmas[i].start>=at+size) return at;
+        if (i==vma_count || vmas[i].start>=at+size) {
+            /* Not where a private region stays that the game gave back. */
+            size_t r=0;
+            while (private_import && r<region_count && (regions[r].fd!=CHUNK_PRIVATE || regions[r].va>=at+size ||
+                                                        at>=regions[r].va+regions[r].size)) ++r;
+            if (!private_import || r==region_count) return at;
+            at=align_up(regions[r].va+regions[r].size,alignment);
+            i=vma_index(at)-1; /* go on from there */
+            continue;
+        }
         at=align_up(vmas[i].end,alignment);
     }
     return 0;
@@ -115,7 +124,10 @@ static int32_t place(void **inout, uint64_t size, int prot, int flags, uint64_t 
         if (!address || address%PAGE) return INVALID;
         if ((flags & MAP_NO_OVERWRITE) && overlaps(address,address+size,1)) return NO_MEMORY;
     } else {
-        address=find_free(address,size,alignment);
+        uint64_t next;
+        const Region *r=private_import && kind==KIND_DIRECT && phys<POOL_SIZE ? region_at(phys,&next) : NULL;
+        if (r && r->fd==CHUNK_PRIVATE && phys+size<=r->phys+r->size) address=r->va+(phys-r->phys); /* where it lives */
+        else address=find_free(address,size,alignment);
         if (!address) return NO_MEMORY;
     }
     void *mapped = kind!=KIND_RESERVED

@@ -5,6 +5,25 @@
  * statics); not compiled on its own. */
 #include "../../gpu/shim/bb_env.h"
 static ABI uint64_t direct_size(void) { return GAME_POOL_SIZE; }
+/* Private regions stay when the game gives their memory back (the GPU holds them): an allocation
+ * takes a free one it fits in, at most half empty, or lies clear of all of them. Never across the
+ * end of one: Lumines Remastered frees and makes texture heaps of other sizes at each new skin.
+ * The best free region's offset, or UINT64_MAX. */
+static int region_free(const Region *r) {
+    for (int i=0;i<LIMIT;++i)
+        if (blocks[i].used && blocks[i].start<r->phys+r->size && r->phys<blocks[i].start+blocks[i].size) return 0;
+    return 1;
+}
+static uint64_t free_private_region(uint64_t low, uint64_t end, uint64_t size, uint64_t alignment, uint64_t largest) {
+    const Region *best=NULL;
+    for (size_t i=0; private_import && i<region_count; ++i) {
+        const Region *r=&regions[i];
+        if (r->fd!=CHUNK_PRIVATE || r->size<size || r->size>largest || r->phys<low || r->phys+size>end ||
+            r->phys%alignment || r->va%alignment || (best && best->size<=r->size) || !region_free(r)) continue;
+        best=r;
+    }
+    return best ? best->phys : UINT64_MAX;
+}
 static ABI int32_t direct_allocate(int64_t low, int64_t high, uint64_t size,
                                   uint64_t alignment, int type, int64_t *out) {
     if (!alignment) alignment = PAGE;
@@ -17,7 +36,11 @@ static ABI int32_t direct_allocate(int64_t low, int64_t high, uint64_t size,
     uint64_t start = align_up((uint64_t)low, alignment);
     int slot = -1;
     for (int i=0; i<LIMIT; ++i) if (!blocks[i].used) { slot=i; break; }
-    for (;;) {
+    uint64_t reused = free_private_region((uint64_t)low,end,size,alignment,size*2);
+    while (reused==UINT64_MAX) {
+        if (slot>=0 && (start > end || size > end-start))
+            reused = free_private_region((uint64_t)low,end,size,alignment,UINT64_MAX);
+        if (reused!=UINT64_MAX) break;
         if (slot<0 || start > end || size > end-start) { write_unlock(); return NO_SPACE; }
         int overlap = 0;
         for (int i=0; i<LIMIT; ++i) {
@@ -26,7 +49,16 @@ static ABI int32_t direct_allocate(int64_t low, int64_t high, uint64_t size,
                 start = align_up(b.start+b.size, alignment); overlap = 1; break;
             }
         }
+        for (size_t i=0; private_import && !overlap && i<region_count; ++i)
+            if (regions[i].fd==CHUNK_PRIVATE && start < regions[i].phys+regions[i].size && regions[i].phys < start+size) {
+                start = align_up(regions[i].phys+regions[i].size, alignment); overlap = 1;
+            }
         if (!overlap) break;
+    }
+    if (slot<0) { write_unlock(); return NO_SPACE; }
+    if (reused!=UINT64_MAX) { /* new memory reads as zero */
+        start=reused;
+        if (!mprotect(backing_at(start),size,PROT_READ|PROT_WRITE)) memset(backing_at(start),0,size);
     }
     blocks[slot] = (Block){start, size, type, 1}; *out = (int64_t)start;
     static int ordinal;
@@ -189,7 +221,7 @@ static int32_t unmap_locked(uintptr_t start, uint64_t size) {
             /* The GPU keeps its import of a private region: the memory stays, out of reach. */
             static int told;
             if (!told++) printf("Runtime: direct memory unmapped at %#" PRIxPTR " stays reserved (private regions)\n",a);
-            mprotect((void *)a,b-a,PROT_NONE);
+            if (!bb_env_off("BB_PRIVATE_BAR")) mprotect((void *)a,b-a,PROT_NONE);
             continue;
         }
         if (munmap((void *)a,b-a)) return INVALID;

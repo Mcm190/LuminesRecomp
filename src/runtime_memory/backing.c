@@ -328,6 +328,7 @@ static void zero_phys(uint64_t phys, uint64_t size) {
             punch_or_clear(at,size-done);
             return;
         }
+        if (private_import) return; /* cleared when it is allocated again (direct_allocate) */
         if (whole_chunks) {
             uint64_t next;
             const Region *r=region_at(at,&next);

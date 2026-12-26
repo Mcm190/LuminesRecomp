@@ -179,11 +179,16 @@ int Play(const Converter::Game& game, const fs::path& data, const fs::path& conv
     }
 #ifdef _WIN32
     // Wine on an AMD card: Linux' driver refuses work on memory shared with the game while part of
-    // it is write-protected (Windows' drivers hold the pages): no traps for writes to it.
-    if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) {
-        for (const char* name : {"BB_IMAGE_TRAPS", "BB_LAYER_WATCH", "BB_LAYER_WRITE_TRAPS"}) {
-            if (!std::getenv(name)) SetEnvironment(name, "0");
+    // it is protected (Windows' drivers hold the pages): no traps for writes to it. The game runs
+    // then, but textures and effects can be drawn from old data: Linux has its own version.
+    if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") && !std::getenv("BB_IMAGE_TRAPS")) {
+        for (const char* name : {"BB_IMAGE_TRAPS", "BB_LAYER_WATCH", "BB_LAYER_WRITE_TRAPS", "BB_PRIVATE_BAR"}) {
+            SetEnvironment(name, "0");
         }
+        const char* text = "This is the Windows version, running in Wine or Proton. It flickers and shows wrong "
+                           "textures there.\n\nUse the Linux version instead: the AppImage from the same download page.";
+        std::fprintf(stderr, "%s\n", text);
+        if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Lumines Remastered Recompiled", text, nullptr);
     }
 #endif
     const std::vector<std::string> words{Text(Self()),        Text(converted / "boot-linked.bin"),
@@ -228,6 +233,17 @@ int Play(const Converter::Game& game, const fs::path& data, const fs::path& conv
 #ifndef _WIN32
         child_id = std::sig_atomic_t(SDL_GetNumberProperty(SDL_GetProcessProperties(process), SDL_PROP_PROCESS_PID_NUMBER, 0));
         for (const int signal : {SIGTERM, SIGINT, SIGHUP}) std::signal(signal, PassOn);
+#else
+        // The game ends with this process, also when it is terminated (the job closes with it).
+        const auto id = DWORD(SDL_GetNumberProperty(SDL_GetProcessProperties(process), SDL_PROP_PROCESS_PID_NUMBER, 0));
+        const HANDLE job = CreateJobObjectW(nullptr, nullptr);
+        const HANDLE child = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, id);
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (job && child && SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+            AssignProcessToJobObject(job, child);
+        }
+        if (child) CloseHandle(child);
 #endif
         SDL_WaitProcess(process, true, &code);
         SDL_DestroyProcess(process);
@@ -247,6 +263,14 @@ int Play(const Converter::Game& game, const fs::path& data, const fs::path& conv
 } // namespace
 
 extern "C" int lm_launcher(int argc, char** argv) {
+#ifdef _WIN32
+    // A windowed program has no console of its own: the one it was started from, unless its output
+    // goes to a file or a pipe already.
+    if (!GetStdHandle(STD_OUTPUT_HANDLE) && AttachConsole(ATTACH_PARENT_PROCESS)) {
+        std::freopen("CONOUT$", "w", stdout);
+        std::freopen("CONOUT$", "w", stderr);
+    }
+#endif
     Arguments args;
     if (const int code = Parse(argc, argv, args); code >= 0) return code;
     if (args.data.empty()) args.data = DefaultData();

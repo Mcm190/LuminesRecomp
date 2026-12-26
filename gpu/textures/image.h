@@ -205,6 +205,9 @@ struct Image {
     u8 resident_level = 0;
     u64 lru_id{};
     u64 hash{};
+    VAddr gpu_covered_end{}; ///< how far GPU writes from its start on have replaced its memory
+    u64 verify_hash{};  ///< BB_IMAGE_VERIFY: its guest memory when it was last uploaded
+    u64 verify_frame{}; ///< and the frame of that
 
 private:
     static Common::IncrementalIdProvider<u64> next_uid;

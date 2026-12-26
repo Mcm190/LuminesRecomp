@@ -29,6 +29,7 @@ static int steam_pad_only(SDL_Gamepad *g) {
     return steam;
 }
 
+static int keyboard_is_second(void); /* second.c */
 static void sample_host(PadData *d) {
     report_guest_heap();
     memset(d,0,sizeof(*d));
@@ -119,7 +120,7 @@ static void sample_host(PadData *d) {
                          (mouse_buttons!=0));
     for (int i=0;i<IN_COUNT && !keyboard_active;++i) keyboard_active=key_down(k,i);
     prompt_note(g,pad_active,keyboard_active);
-    apply_keyboard(d,k); /* the bound mouse buttons too */
+    if (!keyboard_is_second()) apply_keyboard(d,k); /* the bound mouse buttons too */
     video_skip(d,k);
     if (motion_on()) {
         motion_from_desktop(d,k,&mouse_dx,&mouse_dy,captured);
@@ -133,6 +134,7 @@ static void sample_host(PadData *d) {
  * touchpad defaults to a left-side click; lx= ly= rx= ry= (0..255) override
  * the sticks; mdx= mdy= move the mouse that many pixels at every pad read, as if the window held
  * it (mouse look tests). An empty file releases everything. */
+static uint32_t injected_second; /* "p2:cross": the second player's */
 static struct { uint32_t buttons; int stick[4]; int touch_side; float mouse[2]; } injected={0,{-1,-1,-1,-1},-1,{0,0}};
 static int replay_armed;      /* 1 while a BB_PAD_REPLAY recording plays, 2 once it ended */
 static int replay_running;    /* 0: (re)start at the next sample */
@@ -157,7 +159,7 @@ static void read_inject(void) {
         {"up",BTN_UP}, {"down",BTN_DOWN}, {"left",BTN_LEFT}, {"right",BTN_RIGHT},
     };
     static const char *sticks[]={"lx=","ly=","rx=","ry="};
-    injected.buttons=0;
+    injected.buttons=0; injected_second=0;
     injected.touch_side=-1;
     for (int i=0;i<4;++i) injected.stick[i]=-1;
     injected.mouse[0]=injected.mouse[1]=0;
@@ -173,7 +175,10 @@ static void read_inject(void) {
             injected.buttons|=BTN_TOUCHPAD;
             injected.touch_side=!strcmp(token,"touchpad_right");
         }
-        for (size_t i=0;i<sizeof(names)/sizeof(*names);++i) if (!strcmp(token,names[i].name)) injected.buttons|=names[i].ps;
+        for (size_t i=0;i<sizeof(names)/sizeof(*names);++i) {
+            if (!strcmp(token,names[i].name)) injected.buttons|=names[i].ps;
+            if (!strncmp(token,"p2:",3) && !strcmp(token+3,names[i].name)) injected_second|=names[i].ps;
+        }
         for (int i=0;i<4;++i) if (!strncmp(token,sticks[i],3)) { int v=atoi(token+3); injected.stick[i]=v<0 ? 0 : v>255 ? 255 : v; }
         if (!strncmp(token,"mdx=",4)) injected.mouse[0]=(float)atof(token+4);
         if (!strncmp(token,"mdy=",4)) injected.mouse[1]=(float)atof(token+4);

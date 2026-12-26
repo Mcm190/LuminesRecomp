@@ -1201,6 +1201,7 @@ void Rasterizer::OnSubmit(u64 started_stamp) {
     texture_cache.ProcessDownloadImages();
     buffer_cache.ProcessDeadImages(started_stamp);
     texture_cache.RunGarbageCollector();
+    texture_cache.VerifyImages();
     runtime.TickFrame();
 }
 

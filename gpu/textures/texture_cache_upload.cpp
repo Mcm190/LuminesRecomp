@@ -416,6 +416,17 @@ void TextureCache::RefreshImage(Image& image, bool partial_ok) {
         return;
     }
     UploadImageLevels(image, first, copies);
+    static const bool verify = bb_env_on("BB_IMAGE_VERIFY");
+    if (verify) {
+        image.verify_hash = XXH3_64bits(std::bit_cast<const u8*>(info.guest_address),
+                                        info.guest_size);
+        image.verify_frame = BbStats::frame_number.load(std::memory_order_relaxed);
+        std::printf("Image verify: frame %llu upload %#llx+%#llx %ux%u fmt %u levels %u..%u %s\n",
+                    (unsigned long long)image.verify_frame,
+                    (unsigned long long)info.guest_address, (unsigned long long)info.guest_size,
+                    info.size.width, info.size.height, u32(info.pixel_format), first, levels,
+                    gpu_modified ? "GPU" : "");
+    }
     image.resident_level = u8(first);
     if (first != 0) {
         u64 deferred = 0;

@@ -1,0 +1,122 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Lumines Remastered Recompiled",
+  "repo": "Mcm190/LuminesRecomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Lumines Remastered folder (PS4, CUSA11624)",
+      "help": "The extracted game with update 1.05: the folder that holds eboot.bin and sce_sys.",
+      "formats": [
+        { "type": "folder" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["LuminesRecomp.exe", "AppRun"],
+    "args": ["--no-launcher", "--data", "{data}", "--game={input:game}"]
+  },
+  "prepare": {
+    "program": ["LuminesRecomp.exe", "AppRun"],
+    "args": ["--prepare", "--data", "{data}", "--game={input:game}"],
+    "label": "Convert the game from your copy",
+    "done": ["{data}/game/converted.txt"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/lumines.ini" }]
+    }
+  ],
+  "saves": ["{data}/savedata"],
+  "folders": {
+    "game": [{ "path": "{data}/game" }],
+    "saves": [{ "path": "{data}" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "exit_codes": {
+    "2": "There is no game in that folder. Choose the one that holds eboot.bin and sce_sys.",
+    "3": "That's a different game or version. This needs Lumines Remastered CUSA11624 with update 1.05.",
+    "4": "Converting the game was cancelled.",
+    "5": "The game couldn't be converted. Check that the folder is complete and that the disk has space.",
+    "1": "The game stopped with an error. lumines.log in the logs folder says why."
+  },
+  "settings": [
+    {
+      "id": "window",
+      "label": "Window mode",
+      "choices": [
+        { "label": "Windowed", "set": { "fullscreen": "off" } },
+        { "label": "Fullscreen", "set": { "fullscreen": "on" } }
+      ],
+      "defaults": { "fullscreen": "off" }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "How finely the game is drawn. Match window follows the size of the window or screen.",
+      "choices": [
+        { "label": "Match window", "set": { "resolution": "window" } },
+        { "label": "720p", "set": { "resolution": "720p" } },
+        { "label": "900p", "set": { "resolution": "900p" } },
+        { "label": "1080p", "set": { "resolution": "1080p" } },
+        { "label": "1440p", "set": { "resolution": "1440p" } },
+        { "label": "2160p (4K)", "set": { "resolution": "4k" } }
+      ],
+      "defaults": { "resolution": "window" }
+    },
+    {
+      "id": "vsync",
+      "label": "VSync",
+      "choices": [
+        { "label": "Fast (no tearing, less delay)", "set": { "vsync": "fast" } },
+        { "label": "On", "set": { "vsync": "on" } },
+        { "label": "Off", "set": { "vsync": "off" } }
+      ],
+      "defaults": { "vsync": "fast" }
+    },
+    {
+      "id": "sides",
+      "label": "Beside the picture",
+      "help": "The game is 16:9. This is what wider and taller screens show around it.",
+      "choices": [
+        { "label": "Glow", "set": { "sides": "glow" } },
+        { "label": "Black", "set": { "sides": "black" } }
+      ],
+      "defaults": { "sides": "glow" }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Sound",
+      "slider": { "key": "volume", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "volume": "100" }
+    },
+    {
+      "id": "rumble",
+      "label": "Vibration",
+      "group": "Controllers",
+      "choices": [
+        { "label": "On", "set": { "rumble": "on" } },
+        { "label": "Off", "set": { "rumble": "off" } }
+      ],
+      "defaults": { "rumble": "on" }
+    },
+    {
+      "id": "player2",
+      "label": "Player 2",
+      "help": "Who plays the right side in 2P Battle.",
+      "group": "Controllers",
+      "choices": [
+        { "label": "Second controller", "set": { "player2": "controller" } },
+        { "label": "Keyboard", "set": { "player2": "keyboard" } }
+      ],
+      "defaults": { "player2": "controller" }
+    }
+  ],
+  "actions": [
+    { "id": "saves", "label": "Saves and settings", "help": "Your saves, trophies and lumines.ini.", "open": "saves" }
+  ]
+}

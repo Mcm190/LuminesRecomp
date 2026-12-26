@@ -29,9 +29,9 @@ constexpr struct {
 } Labels[] = {
     {"left", "Move left"},         {"right", "Move right"},
     {"down", "Drop"},              {"up", "Up (menus)"},
-    {"cross", "Turn right / OK"},  {"circle", "Turn left / Back"},
-    {"square", "Square"},          {"triangle", "Triangle"},
-    {"l1", "L1"},                  {"r1", "R1"},
+    {"cross", "Turn right / OK"},  {"circle", "Turn right / Back"},
+    {"square", "Turn left (1)"},    {"triangle", "Turn left (2)"},
+    {"l1", "Turn left (L1)"},       {"r1", "Turn right (R1)"},
     {"l2", "L2"},                  {"r2", "R2"},
     {"options", "Pause"},          {"touchpad", "Touchpad"},
 };
@@ -120,6 +120,12 @@ void Controls(float scale) {
     ImGui::Text("Controller: %s", name ? name : "none connected");
     ImGui::PopStyleColor();
     Toggle("Vibration", "##rumble", v.rumble);
+    Row("Player 2");
+    int second = v.keyboard_second ? 1 : 0;
+    if (ImGui::Combo("##player2", &second, "Second controller\0Keyboard\0")) {
+        v.keyboard_second = second == 1;
+        dirty = true;
+    }
     if (!runtime_pad_input_name) return;
     if (ImGui::BeginTable("##bindings", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthStretch, 1.1f);

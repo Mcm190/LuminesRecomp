@@ -7,6 +7,7 @@
 // render/raster_*.cpp (raster_internal.h).
 #pragma once
 
+#include <utility>
 #include <string>
 #include "shim/bb_env.h"
 
@@ -269,6 +270,10 @@ public:
     bool ReadMemory(VAddr addr, u64 size, bool assume_locks = false);
     void ProcessDownloadImages();
     bool IsMapped(VAddr addr, u64 size);
+    /// Whether a write to `addr`, which the GPU cannot do, must wait for copies recorded before it.
+    bool TakeCopiesUnordered(VAddr addr, u64 size) {
+        return copies_unordered && !IsMapped(addr, size) && std::exchange(copies_unordered, false);
+    }
     void MapMemory(VAddr addr, u64 size);
     void UnmapMemory(VAddr addr, u64 size);
 
@@ -953,6 +958,7 @@ private:
     /// Draw pipe position up to which the recording thread's signals are handed over: fences
     /// handed to it before are in gpu_signals (or written).
     std::atomic<u64> signals_published_upto{0};
+    bool copies_unordered = false; ///< a DMA copy recorded, nothing ordered after it yet
     std::atomic<bool> signal_flush_requested{false};
     std::jthread gpu_signal_thread;
     /// gpu_signal_thread started (under gpu_signals_mutex): a flag, as joinable() is a system call

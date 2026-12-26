@@ -15,6 +15,8 @@
 #include "memory/page_watch.h"
 #include "render/scheduler.h"
 
+extern "C" unsigned runtime_memory_trap_reasons(uintptr_t address);
+
 namespace VideoCore {
 
 void TextureCache::RegisterImage(ImageId image_id) {
@@ -220,6 +222,41 @@ void TextureCache::InvalidateMemory(VAddr addr, size_t size) {
     });
 }
 
+void TextureCache::VerifyImages() {
+    static const bool verify = bb_env_on("BB_IMAGE_VERIFY");
+    static u32 calls = 0;
+    if (!verify || ++calls % 60 != 0) {
+        return;
+    }
+    std::scoped_lock lock{mutex};
+    for (Image& image : slot_images) {
+        if (image.verify_hash == 0 || False(image.flags & ImageFlagBits::Registered) ||
+            True(image.flags & (ImageFlagBits::Dirty | ImageFlagBits::GpuModified))) {
+            continue;
+        }
+        const u64 now = XXH3_64bits(std::bit_cast<const u8*>(image.info.guest_address),
+                                    image.info.guest_size);
+        if (now != image.verify_hash) {
+            std::printf("Image verify: STALE %#llx+%#llx %ux%u fmt %u uploaded in frame %llu, "
+                        "tracked %#llx-%#llx\n",
+                        (unsigned long long)image.info.guest_address,
+                        (unsigned long long)image.info.guest_size, image.info.size.width,
+                        image.info.size.height, u32(image.info.pixel_format),
+                        (unsigned long long)image.verify_frame,
+                        (unsigned long long)image.track_addr,
+                        (unsigned long long)image.track_addr_end);
+            std::printf("Image verify:   traps on its pages:");
+            for (VAddr page = image.info.guest_address & ~VAddr{0xfff};
+                 page < image.info.guest_address + image.info.guest_size;
+                 page += std::max<u64>(4096, (image.info.guest_size / 16) & ~u64{0xfff})) {
+                std::printf(" %x", runtime_memory_trap_reasons(page));
+            }
+            std::printf("\n");
+            image.verify_hash = now;
+        }
+    }
+}
+
 void TextureCache::WatchImage(const Image& image, const char* what) {
     static const u64 watched = [] {
         const char* env = bb_env("BB_IMAGE_WATCH");
@@ -238,26 +275,45 @@ void TextureCache::WatchImage(const Image& image, const char* what) {
     }
 }
 
-void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size) {
+void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t size) {
+    if (size == 0) {
+        return;
+    }
     std::scoped_lock lock{mutex};
-    // Only fully overwritten images starting at `address` can be refreshed wholesale.
-    // A partial overwrite must preserve the image's other GPU-only texels.
-    ForEachImageInRegion(address, 1, [&](ImageId, Image& image) {
+    const VAddr end = address + size;
+    // A texture comes in several copies: one DMA packet moves at most 2 MiB - 4 bytes. Taking only
+    // a write over the whole image left the texture before it on screen where a new one of the
+    // same shape reused its memory, and half of one that was bound between two copies.
+    ForEachImageInRegion(address, size, [&](ImageId, Image& image) {
+        const VAddr begin = image.info.guest_address;
+        const VAddr image_end = begin + image.info.guest_size;
         static const bool log = bb_env("BB_IMAGE_SYNC_LOG") != nullptr;
         if (log) {
             static std::atomic<u32> printed{0};
-            if (printed.fetch_add(1) < 200) {
-                std::printf("Image sync: GPU write %#llx+%#llx over image %#llx %ux%u fmt %u "
-                            "flags %#x%s\n",
-                            (unsigned long long)address, (unsigned long long)max_size,
-                            (unsigned long long)image.info.guest_address, image.info.size.width,
-                            image.info.size.height, u32(image.info.pixel_format), u32(image.flags),
-                            image.info.guest_address == address ? "" : " (not at its start: kept)");
+            if (printed.fetch_add(1) < 2000) {
+                std::printf("Image sync: GPU write %#llx+%#llx over image %#llx+%#x %ux%u fmt %u "
+                            "flags %#x\n",
+                            (unsigned long long)address, (unsigned long long)size,
+                            (unsigned long long)begin, image.info.guest_size, image.info.size.width,
+                            image.info.size.height, u32(image.info.pixel_format), u32(image.flags));
             }
         }
-        if (image.info.guest_address != address || image.info.guest_size > max_size) {
-            return;
+        if (True(image.flags & ImageFlagBits::GpuModified)) {
+            // The GPU drew into it: a write over a part must keep its other texels, which are
+            // nowhere else. Refreshed once writes in ascending order have covered it whole.
+            if (address <= begin) {
+                image.gpu_covered_end = end;
+            } else if (address <= image.gpu_covered_end) {
+                image.gpu_covered_end = std::max(image.gpu_covered_end, end);
+            } else {
+                image.gpu_covered_end = 0;
+            }
+            if (image.gpu_covered_end < image_end) {
+                return;
+            }
+            image.gpu_covered_end = 0;
         }
+        // Else all it holds came from memory: any write into it is a reason to read it again.
         WatchImage(image, "GPU write (marked for refresh)");
         image.flags |= ImageFlagBits::GpuDirty; // uploaded again from memory on next use
     });

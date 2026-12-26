@@ -15,6 +15,8 @@ int bbgpu_video_active(void) { return 0; }
 int bbgpu_world_active(void) { return 1; }
 unsigned long long bbgpu_world_us(void) { return 0; }
 int bbgpu_video_skip(void) { return 0; }
+static int keyboard_player=1;
+int bbgpu_keyboard_player(void) { return keyboard_player; }
 void runtime_re_watch_tick(const void *pad_buffer, uint64_t reads) { (void)pad_buffer; (void)reads; }
 uintptr_t runtime_libc_base;
 uintptr_t runtime_lookup(const RuntimeExport *table, size_t count, const char *name) {

@@ -179,14 +179,17 @@ public:
     void RefreshImage(Image& image, bool partial_ok = false);
     /// BB_IMAGE_WATCH=addr (diagnostics): what happens to the image at that address.
     void WatchImage(const Image& image, const char* what);
+    /// BB_IMAGE_VERIFY=1 (diagnostics): names clean images whose guest memory is no longer what
+    /// was uploaded (a write nobody noticed); once a second.
+    void VerifyImages();
 
     // Guest memory events.
 
     /// The guest wrote [addr, addr + size): the images there are dirty (or maybe dirty).
     void InvalidateMemory(VAddr addr, size_t size);
-    /// The GPU wrote the memory of the image starting at `address` as a buffer.
-    /// GPU buffer write: refresh images starting here and wholly covered by max_size.
-    void InvalidateMemoryFromGPU(VAddr address, size_t max_size);
+    /// The GPU wrote [address, address + size) as a buffer: images read from that memory are read
+    /// again; images the GPU drew are, once such writes have covered them whole.
+    void InvalidateMemoryFromGPU(VAddr address, size_t size);
     /// The range was unmapped: its images go.
     void UnmapMemory(VAddr cpu_addr, size_t size);
     /// bbport: the game's allocator freed the range: images wholly inside it go now (not after

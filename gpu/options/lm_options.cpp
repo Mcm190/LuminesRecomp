@@ -57,6 +57,8 @@ void Set(const std::string& key, const std::string& value) {
         v.volume = std::clamp(std::atoi(value.c_str()), 0, 100);
     } else if (key == "rumble") {
         v.rumble = on();
+    } else if (key == "player2") {
+        v.keyboard_second = value == "keyboard";
     } else if (key == "start_window") {
         v.start_window = on();
     }
@@ -118,6 +120,7 @@ void Save(bool controls) {
         {"show_fps", on(v.show_fps)},
         {"volume", std::to_string(v.volume.load())},
         {"rumble", on(v.rumble)},
+        {"player2", v.keyboard_second ? "keyboard" : "controller"},
         {"start_window", on(v.start_window)},
     };
     if (controls && runtime_pad_input_name) {
@@ -183,6 +186,7 @@ Size GameSize() {
 extern "C" float bbgpu_volume(void) {
     return float(LmOptions::Get().volume.load(std::memory_order_relaxed)) / 100.0f;
 }
+extern "C" int bbgpu_keyboard_player(void) { return LmOptions::Get().keyboard_second ? 2 : 1; }
 extern "C" int bbgpu_rumble(void) {
     return LmOptions::Get().rumble.load(std::memory_order_relaxed);
 }

@@ -715,6 +715,14 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
     return {staging.buffer, staging.offset};
 }
 
+std::pair<const Buffer*, u64> BufferCache::Snapshot(VAddr device_addr, u32 size) {
+    const auto staging = staging_pool.Request(size, VideoCore::MemoryType::HostUncached,
+                                              instance.StorageMinAlignment());
+    memory->CopySparseMemory(device_addr, staging.mapped, staging.size);
+    staging.Flush();
+    return {staging.buffer, staging.offset};
+}
+
 bool BufferCache::IsRegionCpuModified(VAddr addr, size_t size) {
     return memory_tracker->IsRegionCpuModified(addr, size);
 }

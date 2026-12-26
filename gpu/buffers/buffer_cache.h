@@ -165,6 +165,8 @@ public:
     std::array<PagedRanges, 2> paged_ranges{};
 
     /// Finds a buffer for the specified region.
+    /// A copy of guest memory as it is now, for the GPU work being recorded.
+    [[nodiscard]] std::pair<const Buffer*, u64> Snapshot(VAddr device_addr, u32 size);
     [[nodiscard]] std::pair<const Buffer*, u64> ObtainBuffer(VAddr device_addr, u32 size,
                                                              bool is_written,
                                                              bool is_texel_buffer = false) {

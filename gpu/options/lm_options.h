@@ -37,6 +37,7 @@ struct Values {
     std::atomic<bool> show_fps{false};
     std::atomic<int> volume{100}; ///< per cent
     std::atomic<bool> rumble{true};
+    std::atomic<bool> keyboard_second{false}; ///< player 2 has the keyboard, not a second pad
     std::atomic<bool> start_window{true}; ///< the window with Play, before the game
 };
 Values& Get();

@@ -89,6 +89,7 @@ void bbgpu_patch_image(unsigned char *image, uint64_t size);
 /* The port's options: volume 0..1, controller vibration on. */
 float bbgpu_volume(void);
 int bbgpu_rumble(void);
+int bbgpu_keyboard_player(void); /* whose the keyboard is: 1 or 2 */
 /* Once a frame on the game's main thread, between frames. */
 void bbgpu_game_frame(void);
 unsigned bbgpu_symbol_count(void);

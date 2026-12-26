@@ -1,0 +1,14 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Lumines Remastered",
+  "system": "PS4",
+  "type": "recomp",
+  "project": "Lumines Remastered Recompiled",
+  "status": "in progress",
+  "original": { "region": "USA", "revision": "1.05", "serial": "CUSA11624" },
+  "targets": ["Linux", "Windows"],
+  "toolchain": "bbport",
+  "approach": "The game's own x86-64 code runs natively, linked on the player's PC on first run; a native runtime replaces the PS4's system libraries and translates its GPU commands to Vulkan",
+  "maintainers": [{ "name": "Mcm190", "link": "https://github.com/Mcm190" }],
+  "launchers": [{ "path": "recomplauncher.json" }]
+}

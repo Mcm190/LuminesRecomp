@@ -4,6 +4,7 @@
 // (Rasterizer::RunInOrder; here, after a drain, when the draw pipeline is off): fences, memory
 // writes and copies, occlusion results, flips.
 
+#include <atomic>
 #include <chrono>
 #include "shim/bb_env.h"
 #include <cstdlib>
@@ -288,6 +289,23 @@ void WriteDataTask(Vulkan::Rasterizer& rasterizer, const u8* data) {
     // store now lands before the GPU has run the work before it, which may still read the old
     // value (the game orders such writes after its own fences, taken as met in stream order).
     if (rasterizer.WriteDataOnGpu(address, values, bytes)) {
+        return;
+    }
+    // Memory the GPU cannot write (the game's own data and heap) can only be the game's to read: a
+    // flag that says the copies before it are done. While one of them still reads the game's
+    // memory (Rasterizer::CopyBuffer copies most sources at once) it waits for the GPU.
+    if (bytes <= sizeof(u64) && rasterizer.TakeCopiesUnordered(address, bytes)) {
+        u64 value = 0;
+        std::memcpy(&value, values, bytes);
+        rasterizer.SignalAfterGpu(
+            [address, value, bytes] {
+                if (bytes == sizeof(u64)) {
+                    std::atomic_ref{*reinterpret_cast<u64*>(address)}.store(value);
+                } else {
+                    std::atomic_ref{*reinterpret_cast<u32*>(address)}.store(u32(value));
+                }
+            },
+            address, value);
         return;
     }
     // Copies deferred to the recording thread that read the range precede the write; so do the

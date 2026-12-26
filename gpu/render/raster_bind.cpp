@@ -1031,6 +1031,11 @@ void Rasterizer::BindGuestBuffer(const Shader::BufferResource& desc, const Gcn::
                         vsharp.GetStride());
         }
     }
+    static const bool verify = bb_env_on("BB_IMAGE_VERIFY");
+    if (verify && desc.is_written && size >= 0x1000) {
+        std::printf("Image verify: shader %#llx writes %#llx+%#x\n",
+                    (unsigned long long)stage.pgm_hash, (unsigned long long)address, u32(size));
+    }
     const auto [buffer, offset] =
         buffer_cache.ObtainBuffer(address, size, desc.is_written, desc.is_formatted);
     if (!desc.is_written && InPlaceReads::Enabled()) {

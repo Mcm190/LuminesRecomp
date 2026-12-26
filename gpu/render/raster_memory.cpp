@@ -8,6 +8,7 @@
 // the old data. Elsewhere (unbound memory: shader code, descriptors the command processor reads)
 // the CPU does it in decode order.
 
+#include "shim/bb_env.h"
 #include "render/raster_internal.h"
 
 namespace Vulkan {
@@ -56,6 +57,11 @@ bool Rasterizer::DmaMayWriteOnCpu(VAddr dst, u32 num_bytes) {
 
 void Rasterizer::CopyBuffer(VAddr dst, VAddr src, u32 num_bytes, bool dst_gds, bool src_gds) {
     DrainDrawPipe();
+    static const bool verify = bb_env_on("BB_IMAGE_VERIFY");
+    if (verify && !dst_gds && num_bytes >= 0x1000) {
+        std::printf("Image verify: DMA %#llx -> %#llx+%#x\n", (unsigned long long)src,
+                    (unsigned long long)dst, num_bytes);
+    }
     // On the CPU when neither side is the GPU's: the source not newer in VRAM (BB_LAYER_MEMORY)
     // nor an image's memory.
     if (!dst_gds && !src_gds && !GpuHolds(buffer_cache, dst, num_bytes) &&
@@ -70,12 +76,34 @@ void Rasterizer::CopyBuffer(VAddr dst, VAddr src, u32 num_bytes, bool dst_gds, b
     }
     texture_cache.InvalidateMemoryFromGPU(dst, num_bytes);
     const auto* gds = buffer_cache.GetGdsBuffer();
-    const auto [src_buffer, src_offset] =
-        src_gds ? BufferSlice{gds, src} : buffer_cache.ObtainBuffer(src, num_bytes, false, true);
+    // The source as it is now, where the CPU wrote it: the game's "copied" flag (Unity's asset
+    // upload: in memory only the CPU writes, set when its packet is decoded) lets it reuse that
+    // memory long before the GPU gets to this copy. Textures came out with bands of the next
+    // asset's data. Holding the flag back until the GPU is done cost a frame per asset (loading a
+    // round: 9 s instead of 6).
+    bool gpu_source = src_gds || buffer_cache.IsRegionGpuModified(src, num_bytes) ||
+                      VideoCore::BufferCache::LayerMirrored(src, num_bytes);
+    if (!gpu_source) {
+        texture_cache.ForEachImageInRegionLocked(src, num_bytes, [&](auto, auto& image) {
+            gpu_source |= True(image.flags & VideoCore::ImageFlagBits::GpuModified);
+        });
+    }
+    const auto [src_buffer, src_offset] = src_gds      ? BufferSlice{gds, src}
+                                          : gpu_source ? buffer_cache.ObtainBuffer(src, num_bytes, false, true)
+                                                       : buffer_cache.Snapshot(src, num_bytes);
+    if (verify) {
+        static std::atomic<u32> taken{0}, in_place{0};
+        ++(gpu_source ? in_place : taken);
+        if (num_bytes >= 0x1000) {
+            std::printf("Image verify: DMA sources copied %u, read in place %u\n", taken.load(),
+                        in_place.load());
+        }
+    }
     const auto [dst_buffer, dst_offset] =
         dst_gds ? BufferSlice{gds, dst} : buffer_cache.ObtainBuffer(dst, num_bytes, true, true);
     const vk::BufferCopy copy{.srcOffset = src_offset, .dstOffset = dst_offset, .size = num_bytes};
     runtime.CopyBuffer(src_buffer, dst_buffer, std::span{&copy, 1});
+    copies_unordered |= gpu_source;
 }
 
 bool Rasterizer::InvalidateMemory(VAddr addr, u64 size, bool assume_locks) {

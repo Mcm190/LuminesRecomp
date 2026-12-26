@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/screenshot.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -22,9 +23,19 @@ namespace BbScreenshot {
 namespace {
 std::atomic<bool> requested{false};
 
+/// The path in the trigger file; "burst:N:path" takes N frames in a row (path-000.png, ...): what
+/// moves wrongly between two frames is not to be seen in one.
 std::string TriggeredPath() {
     static const char* trigger = bb_env("BB_SHOT_TRIGGER");
+    static std::string burst_path;
+    static int burst_left = 0, burst_index = 0;
     if (!trigger) return {};
+    if (burst_left > 0) {
+        --burst_left;
+        char number[16];
+        std::snprintf(number, sizeof(number), "-%03d.png", burst_index++);
+        return burst_path + number;
+    }
     FILE* f = std::fopen(trigger, "r");
     if (!f) return {};
     char line[1024] = "";
@@ -33,6 +44,13 @@ std::string TriggeredPath() {
     line[std::strcspn(line, "\r\n")] = 0;
     if (!read || !line[0]) return {}; // still being written
     std::remove(trigger);
+    int count = 0, path_at = 0;
+    if (std::sscanf(line, "burst:%d:%n", &count, &path_at) == 1 && path_at > 0) {
+        burst_path = line + path_at;
+        burst_left = std::clamp(count, 1, 120);
+        burst_index = 0;
+        return {};
+    }
     return line;
 }
 

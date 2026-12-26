@@ -45,17 +45,21 @@ static int new_id(void) { pthread_mutex_lock(&lock); int id=next_id++; pthread_m
 static void note(const char *what) { printf("Runtime: %s\n",what); }
 
 /* ---- UserService ---- */
-static int login_event_pending=1;
+/* User 1 plays; user 2 logs in when there is a controller (or the keyboard) for a second player and
+ * out when it goes: the game's 2P Battle waits for one. */
+#define USER_ID_2 2
+static int login_event_pending=1, second_logged_in;
 static ABI int32_t user_initialize(const void *params) { (void)params; note("UserService initialized (user 1 logged in)"); return 0; }
 static ABI int32_t user_terminate(void) { return 0; }
 static ABI int32_t user_initial(int32_t *id) { if (!id) return USER_INVALID_ARGUMENT; *id=USER_ID; return 0; }
 static ABI int32_t user_list(int32_t *ids) {
     if (!ids) return USER_INVALID_ARGUMENT;
-    ids[0]=USER_ID; ids[1]=ids[2]=ids[3]=-1; return 0;
+    ids[0]=USER_ID; ids[1]=second_logged_in ? USER_ID_2 : -1; ids[2]=ids[3]=-1; return 0;
 }
 static ABI int32_t user_name(int32_t id,char *name,uint64_t size) {
-    if (id!=USER_ID || !name) return USER_INVALID_ARGUMENT;
+    if ((id!=USER_ID && id!=USER_ID_2) || !name) return USER_INVALID_ARGUMENT;
     const char *value=bb_env("BB_USER_NAME") ? bb_env("BB_USER_NAME") : "Player";
+    if (id==USER_ID_2) value="Player 2";
     if (strlen(value)+1>size) return (int32_t)0x8096000a; /* BUFFER_TOO_SHORT */
     strcpy(name,value); return 0;
 }
@@ -64,7 +68,14 @@ static ABI int32_t user_event(int32_t *event) {
     pthread_mutex_lock(&lock);
     int pending=login_event_pending; login_event_pending=0;
     pthread_mutex_unlock(&lock);
-    if (!pending) return USER_NO_EVENT;
+    if (!pending) {
+        const int present=runtime_pad_second_present();
+        if (present==second_logged_in) return USER_NO_EVENT;
+        second_logged_in=present;
+        printf("Runtime: user 2 logged %s\n",present ? "in" : "out");
+        event[0]=!present; event[1]=USER_ID_2; /* 0 LOGIN, 1 LOGOUT */
+        return 0;
+    }
     event[0]=0; event[1]=USER_ID; /* LOGIN */
     return 0;
 }

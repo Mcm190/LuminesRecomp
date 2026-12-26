@@ -3,20 +3,9 @@
 /* libScePad on SDL3 gamepads and the keyboard. SDL events are pumped by the window thread
  * (gpu/shim/window.cpp); here state is only sampled.
  *
- * Keyboard layout (Dark Souls III's on PC, with the player's changes; also with a gamepad
- * connected: both drive the game):
- *   WASD left stick, IJKL right stick (the camera), Space the dodge (a short Circle press: never a
- *   run), Left Shift the run (Circle held), Shift + Space the jump (Circle let go and pressed again
- *   while running), F and Enter Cross
- *   (interact, confirm), Q Triangle (blood vial), E L1 (transform the weapon), Tab and R Square
- *   (the quick item), C R3 (lock-on), Left Ctrl L3, Left Alt walk (held), Escape Options (the menu; Circle, the way back, while a game menu is open), G left touchpad
- *   (gestures), Backspace right touchpad; the d-pad on 1 (left: the left hand's weapon), 2 (right:
- *   the right hand's), 3 (up), 4 (down) and the arrow keys.
- *   Mouse (once the game window is clicked; F1 or leaving the window releases it): look (the
- *   right stick), Left R1 (attack), Shift+Left R2, Right L2 (the gun), Middle R3, side buttons R2
- *   (X1) and L1 (X2), wheel the d-pad's up/down (quick items).
- *   A binding may be a chord, "Left Shift+Mouse Left": while it is held, the second key's plain
- *   bindings do not count (Shift+Left is R2, not R2 and R1).
+ * Keyboard (bind_defaults, changed in the PC options or lumines.ini; also with a gamepad
+ * connected: both drive the game): the arrows or WASD, Enter/X/Space cross, Backspace/C circle,
+ * Z square, V triangle, Q/E L1/R1, P or Tab Options. A second player: runtime_pad/second.c.
  *
  * Stick neutral: SDL exposes no way to read a pad's calibration and some clones report a
  * biased neutral (a Switch-style pad was seen returning both sticks at a constant ~ +/-16380).
@@ -54,6 +43,7 @@
 #define ERR_ALREADY_OPENED ((int32_t)0x80920004)
 #define ERR_NOT_INITIALIZED ((int32_t)0x80920005)
 #define PAD_HANDLE 1
+#define PAD_HANDLE_2 2 /* the second player's: user 2 (runtime_pad/second.c) */
 
 enum {
     BTN_L3=0x2, BTN_R3=0x4, BTN_OPTIONS=0x8, BTN_UP=0x10, BTN_RIGHT=0x20, BTN_DOWN=0x40, BTN_LEFT=0x80,
@@ -88,7 +78,8 @@ _Static_assert(__builtin_offsetof(PadData,timestamp)==80,"OrbisPadData timestamp
 _Static_assert(sizeof(ControllerInfo)==28,"OrbisPadControllerInformation layout");
 
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
-static int initialized, opened, sdl_ready;
+static int initialized, opened, opened_2, sdl_ready;
+#define PAD_OPEN(h) ((h)==PAD_HANDLE ? opened : (h)==PAD_HANDLE_2 && opened_2)
 static SDL_Gamepad *gamepad;
 static size_t reads;
 static uint8_t connected_count;
@@ -101,32 +92,40 @@ static uint8_t connected_count;
 #include "runtime_pad/prompts.c"
 #include "runtime_pad/motion.c"
 #include "runtime_pad/sample.c"
+#include "runtime_pad/second.c"
 
 static ABI int32_t pad_init(void) { pthread_mutex_lock(&lock); initialized=1; pthread_mutex_unlock(&lock); return 0; }
 static ABI int32_t pad_open(int32_t user, int32_t type, int32_t index, const void *param) {
     (void)param;
     if (!initialized) return ERR_NOT_INITIALIZED;
-    if (user!=1 || (type!=0 && type!=2) || index) { /* only user 1's standard / special port */
+    if ((user!=1 && user!=2) || (type!=0 && type!=2) || index) { /* only a standard / special port */
         printf("Runtime: scePadOpen(user %d, type %d, index %d) refused\n",user,type,index);
         return ERR_INVALID_ARG;
     }
     pthread_mutex_lock(&lock);
-    int already=opened; opened=1;
+    int *port=user==2 ? &opened_2 : &opened, already=*port; *port=1;
     pthread_mutex_unlock(&lock);
     if (already) return ERR_ALREADY_OPENED;
-    puts("Runtime: pad opened for user 1 (SDL gamepad or keyboard)");
-    return PAD_HANDLE;
+    printf("Runtime: pad opened for user %d (SDL gamepad or keyboard)\n",user);
+    return user==2 ? PAD_HANDLE_2 : PAD_HANDLE;
 }
 static ABI int32_t pad_close(int32_t handle) {
-    if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
-    opened=0; return 0;
+    if (!PAD_OPEN(handle)) return ERR_INVALID_HANDLE;
+    if (handle==PAD_HANDLE_2) opened_2=0; else opened=0;
+    return 0;
 }
 /* Reverse engineering: hardware watchpoints on the game's memory (runtime_rewatch.c). */
 void runtime_re_watch_tick(const void *pad_buffer, uint64_t reads);
 
 static ABI int32_t pad_read_state(int32_t handle, PadData *data) {
-    if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
+    if (!PAD_OPEN(handle)) return ERR_INVALID_HANDLE;
     if (!data) return ERR_INVALID_ARG;
+    if (handle==PAD_HANDLE_2) {
+        pthread_mutex_lock(&lock);
+        sample_second(data);
+        pthread_mutex_unlock(&lock);
+        return 0;
+    }
     pthread_mutex_lock(&lock);
     sample(data); ++reads;
     pthread_mutex_unlock(&lock);
@@ -155,13 +154,13 @@ static ABI int32_t pad_read_state(int32_t handle, PadData *data) {
 }
 /* Buffered read: the port samples once per call, so one entry is returned. */
 static ABI int32_t pad_read(int32_t handle, PadData *data, int32_t count) {
-    if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
+    if (!PAD_OPEN(handle)) return ERR_INVALID_HANDLE;
     if (!data || count<1 || count>64) return ERR_INVALID_ARG;
     pad_read_state(handle,data);
     return 1;
 }
 static ABI int32_t pad_info(int32_t handle, ControllerInfo *info) {
-    if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
+    if (!PAD_OPEN(handle)) return ERR_INVALID_HANDLE;
     if (!info) return ERR_INVALID_ARG;
     memset(info,0,sizeof(*info));
     info->pixel_density=44.86f; info->resolution_x=1920; info->resolution_y=943;
@@ -169,20 +168,21 @@ static ABI int32_t pad_info(int32_t handle, ControllerInfo *info) {
     info->connection_type=0; info->connected=1; info->device_class=0;
     pthread_mutex_lock(&lock);
     current_gamepad();
+    if (handle==PAD_HANDLE_2) info->connected=keyboard_is_second() || second_gamepad();
     info->connected_count=connected_count ? connected_count : 1;
     pthread_mutex_unlock(&lock);
     return 0;
 }
 static ABI int32_t pad_vibration(int32_t handle, const uint8_t *param) {
-    if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
+    if (!PAD_OPEN(handle)) return ERR_INVALID_HANDLE;
     if (!param) return ERR_INVALID_ARG;
     pthread_mutex_lock(&lock);
-    SDL_Gamepad *g=current_gamepad();
+    SDL_Gamepad *g=handle==PAD_HANDLE_2 ? second_gamepad() : current_gamepad();
     if (g && bbgpu_rumble()) SDL_RumbleGamepad(g,(uint16_t)(param[0]*257),(uint16_t)(param[1]*257),1000);
     pthread_mutex_unlock(&lock);
     return 0;
 }
-static ABI int32_t pad_ok_handle(int32_t handle) { return handle==PAD_HANDLE && opened ? 0 : ERR_INVALID_HANDLE; }
+static ABI int32_t pad_ok_handle(int32_t handle) { return PAD_OPEN(handle) ? 0 : ERR_INVALID_HANDLE; }
 static ABI int32_t pad_ok_handle_flag(int32_t handle, uint8_t flag) { (void)flag; return pad_ok_handle(handle); }
 
 static const RuntimeExport exports[]={

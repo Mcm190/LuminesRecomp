@@ -106,7 +106,7 @@ They are in `~/.local/share/LuminesRecomp` on Linux and `%LOCALAPPDATA%\LuminesR
 
 ## What is tested
 
-I test on Linux with a Radeon RX 9070 XT, and the Windows version under Proton. I haven't had it on a real Windows PC yet, and not on NVIDIA or Intel cards. If you try one, tell me how it went in the [issues](../../issues). See the [changelog](CHANGELOG.md) for the rest.
+I test on Linux with a Radeon RX 9070 XT. The Windows version I could only test in Proton on the same PC, with changes to my setup that stand in for a Windows graphics driver. I haven't had it on a real Windows PC yet, and neither version on NVIDIA or Intel cards. If you try one, tell me how it went in the [issues](../../issues). See the [changelog](CHANGELOG.md) for the rest.
 
 ## Building from source
 

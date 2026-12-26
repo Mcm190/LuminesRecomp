@@ -1,4 +1,4 @@
-# Lumines Remastered Recompiled
+# Lumines Remastered Recompiled 
 
 A native PC port of **Lumines Remastered** (PlayStation 4, CUSA11624, version 1.05) for Linux and Windows. The PS4 has the same kind of processor as a PC, so the game's own code runs directly on yours. A new runtime takes the place of the PS4's system software and turns its graphics work into Vulkan.
 

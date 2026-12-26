@@ -337,11 +337,12 @@ endif()
 
 # Tests: ninja -C out/gpu check. None starts the game or needs a graphics card.
 enable_testing()
-add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure)
+add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure --timeout 120)
 function(lm_test name)
     add_executable(${name}-test EXCLUDE_FROM_ALL ${ARGN})
     target_compile_options(${name}-test PRIVATE -UNDEBUG)
     target_include_directories(${name}-test PRIVATE .. ../src . shim cp)
+    target_link_libraries(${name}-test PRIVATE Threads::Threads)
     add_test(NAME ${name} COMMAND ${name}-test ${CMAKE_BINARY_DIR}/${name}-test-files)
     add_dependencies(check ${name}-test)
 endfunction()

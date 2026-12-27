@@ -20,7 +20,7 @@ lumines.ini
 *.jpg
 !/docs/images/*.png
 !/docs/images/*.jpg
-!/packaging/*.png
+!/packaging/icon/*.png
 *.mp4
 *.dll
 *.exe

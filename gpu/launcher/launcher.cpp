@@ -307,6 +307,11 @@ extern "C" int lm_launcher(int argc, char** argv) {
         else std::fprintf(stderr, "%s\n", message.c_str());
         return found == Converter::Found::OtherGame ? OtherGame : NoGame;
     }
+    if (args.prepare && Converter::Ready(converted)) {
+        // RecompLauncher runs this again after every update, and reads this as nothing to do.
+        std::puts("progress 1 Already built");
+        return Good;
+    }
     if (windowless && !Converter::Ready(converted)) {
         int shown = -1;
         const bool good = Converter::Run(

@@ -1,5 +1,7 @@
 # Lumines Remastered Recompiled 
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 A native PC port of **Lumines Remastered** (PlayStation 4, CUSA11624, version 1.05) for Linux and Windows. The PS4 has the same kind of processor as a PC, so the game's own code runs directly on yours. A new runtime takes the place of the PS4's system software and turns its graphics work into Vulkan.
 
 ![Lumines Remastered at 4K](docs/images/gameplay-4k.jpg)
@@ -24,12 +26,12 @@ The European and Japanese releases, version 1.00 without the update, `.pkg` file
 ## Playing
 
 1. Download the latest version from [Releases](../../releases/latest):
-   - **Windows:** `LuminesRecomp-1.0.0-windows.exe`
-   - **Linux and Steam Deck:** `LuminesRecomp-1.0.0-x86_64.AppImage` (make it executable first: `chmod +x`)
+   - **Windows:** `LuminesRecomp-1.0.1-windows-x64.zip` (unzip it first, then start `LuminesRecomp.exe`)
+   - **Linux and Steam Deck:** `LuminesRecomp-1.0.1-x86_64.AppImage` (make it executable first: `chmod +x`)
 2. Start it and choose the folder of your dump, or drop the folder on the window.
 3. Press **Play**. The first time it converts the game, which takes a few seconds.
 
-That is all. There is nothing to install, each download is one file.
+That is all. There is nothing to install.
 
 ![The first window](docs/images/launcher.jpg)
 
@@ -123,7 +125,7 @@ The downloads are made with one command each. They fetch and check all libraries
 
 ```sh
 packaging/build.sh linux     # the AppImage, in a container (podman or docker)
-packaging/build.sh windows   # the .exe, cross-built on Linux
+packaging/build.sh windows   # the .zip, cross-built on Linux
 ```
 
 GitHub builds both the same way, see [release.yml](.github/workflows/release.yml).

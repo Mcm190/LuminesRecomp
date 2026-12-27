@@ -30,7 +30,7 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ -n "$TESTED_RUN" ]]; then test "$GITHUB_REF" = refs/heads/main; fi
           grep -Fx "## $version" CHANGELOG.md
-          grep -F "LuminesRecomp-$version-windows.exe" README.md
+          grep -F "LuminesRecomp-$version-windows-x64.zip" README.md
           grep -F "LuminesRecomp-$version-x86_64.AppImage" README.md
           python3 tools/check_source.py
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -47,7 +47,7 @@ jobs:
           - target: linux
             suffix: x86_64.AppImage
           - target: windows
-            suffix: windows.exe
+            suffix: windows-x64.zip
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,7 +57,7 @@ jobs:
         if: matrix.target == 'windows'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build pkgconf nasm glslang-tools
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkgconf nasm glslang-tools zip
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -72,6 +72,14 @@ jobs:
       - name: Start the AppImage
         if: matrix.target == 'linux'
         run: test "$(dist/*.AppImage --appimage-extract-and-run --version)" = "${{ needs.check.outputs.version }}"
+      - name: Look for RecompLauncher's setup file in the download
+        run: |
+          if [[ "${{ matrix.target }}" == linux ]]; then
+            (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/dist/*.AppImage --appimage-extract recomplauncher.json > /dev/null)
+            cmp recomplauncher.json "$RUNNER_TEMP/squashfs-root/recomplauncher.json"
+          else
+            unzip -p dist/*-windows-x64.zip recomplauncher.json | cmp - recomplauncher.json
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: download-${{ matrix.target }}
@@ -113,7 +121,7 @@ jobs:
         run: |
           awk -v v="## $VERSION" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
           cd files
-          files=("LuminesRecomp-$VERSION-windows.exe" "LuminesRecomp-$VERSION-x86_64.AppImage")
+          files=("LuminesRecomp-$VERSION-windows-x64.zip" "LuminesRecomp-$VERSION-x86_64.AppImage")
           sha256sum "${files[@]}" > SHA256SUMS.txt
           test -s THIRD-PARTY-LICENSES.txt
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \

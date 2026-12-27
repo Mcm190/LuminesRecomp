@@ -4,8 +4,9 @@
 # Builds the downloads into dist/:
 #   packaging/build.sh linux     LuminesRecomp-<version>-x86_64.AppImage (in a container with an old
 #                                glibc, so that it starts on older systems too; needs podman or docker)
-#   packaging/build.sh windows   LuminesRecomp-<version>-windows.exe, one file, cross-built on Linux
-#                                (needs CMake, Ninja, Python 3, glslang, nasm and pkg-config)
+#   packaging/build.sh windows   LuminesRecomp-<version>-windows-x64.zip, the program and its setup file
+#                                for RecompLauncher, cross-built on Linux (needs CMake, Ninja, Python 3,
+#                                glslang, nasm, pkg-config and zip)
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 version=$(head -1 VERSION)
@@ -31,12 +32,18 @@ windows)
         -DVulkan_LIBRARY="$PWD/out/deps/windows/lib/libvulkan-1.a" \
         -DVulkan_INCLUDE_DIR="$PWD/out/deps/windows/include"
     ninja -C out/windows lumines
-    file=dist/LuminesRecomp-$version-windows.exe
-    llvm-strip -o "$file" out/windows/LuminesRecomp.exe
+    file=dist/LuminesRecomp-$version-windows-x64.zip
+    app=out/windows/package
+    rm -rf $app
+    mkdir -p $app
+    llvm-strip -o $app/LuminesRecomp.exe out/windows/LuminesRecomp.exe
     licenses windows
+    cp recomplauncher.json LICENSE NOTICE dist/THIRD-PARTY-LICENSES.txt $app/
     # Nothing but Windows' own libraries may be missing from it.
-    missing=$(llvm-objdump -p "$file" | sed -n 's/^ *DLL Name: //p' | grep -iE '^lib|zlib|avcodec|SDL|fmt' || true)
+    missing=$(llvm-objdump -p $app/LuminesRecomp.exe | sed -n 's/^ *DLL Name: //p' | grep -iE '^lib|zlib|avcodec|SDL|fmt' || true)
     [[ -z $missing ]] || { echo "The program needs $missing" >&2; exit 1; }
+    rm -f "$file"
+    (cd $app && zip -q -9 -r "$OLDPWD/$file" .)
     ;;
 linux)
     if [[ -z ${LM_IN_CONTAINER:-} ]]; then
@@ -66,6 +73,7 @@ linux)
     strip -o $app/usr/bin/gpu/libbbgpu.so out/linux/gpu/libbbgpu.so
     chmod 755 $app/usr/bin/LuminesRecomp
     ln -s usr/bin/LuminesRecomp $app/AppRun
+    cp recomplauncher.json $app/ # (RecompLauncher reads it at the top of the AppImage)
     cp packaging/icon/icon.png $app/luminesrecomp.png
     ln -s luminesrecomp.png $app/.DirIcon
     licenses linux
@@ -96,6 +104,6 @@ D
     chmod 755 "$file"
     ;;
 *)
-    sed -n '4,8s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    sed -n '4,9s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
 ls -lh "$file"

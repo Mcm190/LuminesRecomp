@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+**Easy Setup in RecompLauncher now works from the downloads.**
+
+![Lumines Remastered at 4K](https://raw.githubusercontent.com/Mcm190/LuminesRecomp/v1.0.1/docs/images/gameplay-4k.jpg)
+
+- Both downloads now have `recomplauncher.json` in them. In 1.0.0 it was only in the repository, so RecompLauncher could not see it.
+- The Windows version is now a `.zip`, because a single `.exe` can't carry that file. Unzip it and start `LuminesRecomp.exe`.
+- After an update, RecompLauncher sees that the game is already converted.
+
+The game itself has not changed, and your saves and settings stay where they are. If you already play 1.0.0 without RecompLauncher, you don't need this one.
+
 ## 1.0.0
 
 **The first release: Lumines Remastered runs natively on Linux and Windows.**
